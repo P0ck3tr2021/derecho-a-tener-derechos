@@ -473,18 +473,28 @@ st.markdown(
 .stApp h2 { font-size: 2.6rem; line-height: 1.1; }
 .stApp h3 { font-size: 1.8rem; }
 
-/* Botones: blanco con borde negro / negro con borde blanco */
-.stApp div[data-testid="stButton"] button, .stApp a[data-testid^="stBaseLinkButton"] {
-  width: 100%; min-height: 3.2rem; border-radius: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
-  font-family: 'Oswald', Arial, sans-serif; border: 3px solid #000; background: #FFFFFF; color: #000;
-  box-shadow: 4px 5px 0 #FFFFFF55; transition: transform .1s, box-shadow .1s;
+/* Botones GRANDES: blancos con borde negro / negros con borde blanco (también en la ventana de decisión) */
+div[data-testid="stButton"] button, a[data-testid^="stBaseLinkButton"] {
+  width: 100%; min-height: 4.4rem; border-radius: 14px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  font-family: 'Oswald', Arial, sans-serif; border: 4px solid #000; background: #FFFFFF; color: #000;
+  box-shadow: 0 7px 0 #9A9A9A; transition: transform .1s, box-shadow .1s; margin-bottom: 8px;
 }
-.stApp div[data-testid="stButton"] button *, .stApp a[data-testid^="stBaseLinkButton"] * { color: inherit !important; }
-.stApp div[data-testid="stButton"] button[kind="primary"], .stApp div[data-testid="stButton"] button[data-testid="stBaseButton-primary"] {
-  background: #000; color: #FFF; border: 3px solid #FFF;
+div[data-testid="stButton"] button p, a[data-testid^="stBaseLinkButton"] p, div[data-testid="stButton"] button *, a[data-testid^="stBaseLinkButton"] * {
+  color: inherit !important; font-size: 1.7rem !important; font-weight: 700 !important; letter-spacing: .14em; line-height: 1.1;
 }
-.stApp div[data-testid="stButton"] button:hover, .stApp a[data-testid^="stBaseLinkButton"]:hover { transform: translate(-2px, -2px); box-shadow: 6px 7px 0 #FFFFFF; }
-.stApp div[data-testid="stButton"] button:disabled { opacity: .4; box-shadow: none; }
+div[data-testid="stButton"] button[kind="primary"], div[data-testid="stButton"] button[data-testid="stBaseButton-primary"] {
+  background: #000; color: #FFF; border: 4px solid #FFF; box-shadow: 0 7px 0 #FFFFFF88;
+}
+div[data-testid="stButton"] button:hover, a[data-testid^="stBaseLinkButton"]:hover { transform: translateY(3px); box-shadow: 0 4px 0 #9A9A9A; }
+div[data-testid="stButton"] button:active, a[data-testid^="stBaseLinkButton"]:active { transform: translateY(7px); box-shadow: 0 0 0 #9A9A9A; }
+div[data-testid="stButton"] button:disabled { opacity: .35; box-shadow: none; }
+
+/* Títulos en cinta (banner de tatuaje tradicional) */
+.stApp h2 {
+  display: inline-block; background: #FFF; color: #000 !important; border: 5px solid #000; box-shadow: 0 0 0 3px #FFF, 7px 8px 0 3px #FFFFFF55;
+  padding: .25em .9em .15em .9em; margin: .4rem 0 .8rem 0; border-radius: 6px; transform: rotate(-.8deg);
+}
+.stApp h2 span, .stApp h2 a { color: #000 !important; }
 
 /* Portada */
 .hero {
@@ -633,28 +643,17 @@ def logo_base64(i):
     return base64.b64encode(memoria.getvalue()).decode("ascii")
 
 
-def logo_html(i):
-    """Logo de la tarjeta: tu imagen o, si no la has subido, el nombre en lettering de tatuaje."""
-    datos = logo_base64(i)
-    if datos:
-        return f'<img src="data:image/png;base64,{datos}" alt="Logo: {DERECHOS[i]["nombre"]}">'
-    prefijo, lineas = LOGOS[i]
-    clase = "lt-nom dos" if len(lineas) > 1 else "lt-nom"
-    return f'<div><div class="lt-pre">{prefijo}</div><div class="{clase}">{"<br>".join(lineas)}</div></div>'
+def logos_propios():
+    """Lista con tu logo_N.png (en base64) para cada derecho; None donde no hayas subido uno."""
+    return [logo_base64(i) for i in range(TOTAL)]
 
 
 def mostrar_logo(i):
-    """Logo grande de la pantalla 'Conoce el derecho'."""
-    datos = logo_base64(i)
-    if datos:
-        bloque(f'<div class="logo-grande"><img src="data:image/png;base64,{datos}" alt="Logo: {DERECHOS[i]["nombre"]}"></div>')
-    else:
-        prefijo, lineas = LOGOS[i]
-        logo_componente(
-            prefijo=prefijo, lineas=lineas,
-            descripcion=f"Logo en lettering de tatuaje: {DERECHOS[i]['nombre']}",
-            key=f"logo_{i}", default=None,
-        )
+    """Logo grande de la pantalla 'Conoce el derecho': tu imagen o el logo de tatuaje tradicional."""
+    derechos_componente(
+        modo="logo", i=i, propios=logos_propios(), completados=[], nombres=[d["nombre"] for d in DERECHOS],
+        sonido=False, key=f"logo_{i}", default=None,
+    )
 
 
 def barra_progreso():
@@ -735,25 +734,16 @@ def pantalla_home():
 def pantalla_selector():
     barra_superior()
     st.markdown("## ¿Cuánto conoces tus derechos?")
-    st.write("Escoge un derecho para entrar a la escena. Completa los 7 para terminar el juego.")
-    columnas = st.columns(3, gap="medium")
-    for i, d in enumerate(DERECHOS):
-        with columnas[i % 3]:
-            hecho = i in st.session_state.completados
-            estado = "✓ COMPLETADO" if hecho else "PENDIENTE"
-            bloque(
-                f"""
-                <div class="carta{' hecho' if hecho else ''}">
-                <div class="carta-num">{i + 1}</div>
-                <div class="carta-logo">{logo_html(i)}</div>
-                <div class="carta-nombre">{d['nombre']}</div>
-                <div class="carta-estado">{estado}</div>
-                </div>
-                """
-            )
-            if st.button("Repasar" if hecho else "Jugar", key=f"sel_{i}"):
-                st.session_state.actual = i
-                ir_a("escena")
+    st.write("Toca un logo o su botón **JUGAR** para entrar a la escena. Completa los 7 para terminar el juego.")
+    eleccion = derechos_componente(
+        modo="cuadricula", i=0, propios=logos_propios(), completados=sorted(st.session_state.completados),
+        nombres=[d["nombre"] for d in DERECHOS], sonido=st.session_state.sonido_pref,
+        key="selector_derechos", default=None,
+    )
+    if eleccion and st.session_state.get("ultimo_selector") != eleccion["t"]:
+        st.session_state.ultimo_selector = eleccion["t"]
+        st.session_state.actual = int(eleccion["i"])
+        ir_a("escena")
     pie_de_pagina()
 
 
@@ -1563,82 +1553,236 @@ ajustarAltura();
 </html>
 """
 
-HTML_LOGO = r"""<!DOCTYPE html>
+HTML_DERECHOS = r"""<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Logo</title>
+<title>Derechos</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Oswald:wght@600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
-  svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; }
-  .entra { animation: entra .7s cubic-bezier(.2, .9, .3, 1.2) both; transform-origin: 50% 50%; }
-  @keyframes entra { from { opacity: 0; transform: scale(.86) rotate(-2deg); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .entra { animation: none; } }
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; font-family: 'Oswald', Arial, sans-serif; }
+  #raiz { padding: 14px 14px 26px 14px; }
+
+  /* Cuadrícula de tarjetas */
+  #grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px 22px; }
+  @media (max-width: 820px) { #grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) { #grid { grid-template-columns: 1fr; } }
+
+  .tarjeta {
+    position: relative; background: #FFF; border: 5px solid #000; border-radius: 18px; padding: 14px 12px 14px 12px;
+    box-shadow: 0 0 0 3px #FFF, 8px 9px 0 3px rgba(255, 255, 255, .30); cursor: pointer; outline: none;
+    transition: transform .15s ease, box-shadow .15s ease; animation: entra .55s cubic-bezier(.2, .9, .3, 1.2) both;
+  }
+  .tarjeta:hover, .tarjeta:focus-visible { transform: translate(-3px, -4px) rotate(-.6deg); box-shadow: 0 0 0 3px #FFF, 12px 13px 0 3px rgba(255, 255, 255, .55); }
+  .tarjeta.hecho { background: #EDEDED; }
+  .num { position: absolute; left: -14px; top: -14px; width: 42px; height: 42px; border-radius: 50%; background: #000; color: #FFF; border: 4px solid #FFF;
+         display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; z-index: 2; }
+  .listo { position: absolute; right: -10px; top: -14px; background: #000; color: #FFF; border: 4px solid #FFF; border-radius: 999px; padding: 4px 14px;
+           font-weight: 700; letter-spacing: .12em; font-size: 14px; z-index: 2; }
+  .tarjeta svg, .tarjeta img.propio { display: block; width: 100%; height: auto; }
+  .tarjeta img.propio { max-height: 250px; object-fit: contain; }
+  .jugar {
+    display: block; width: 100%; margin-top: 12px; box-sizing: border-box; background: #000; color: #FFF; border: 4px solid #000; border-radius: 12px;
+    text-align: center; font: 700 26px "Oswald", Arial, sans-serif; letter-spacing: .16em; text-transform: uppercase; padding: 16px 0 14px 0;
+    box-shadow: 0 6px 0 #8A8A8A; cursor: pointer; transition: transform .1s, box-shadow .1s;
+  }
+  .tarjeta:hover .jugar, .jugar:focus-visible { transform: translateY(2px); box-shadow: 0 3px 0 #8A8A8A; }
+  .jugar.repasar { background: #FFF; color: #000; }
+
+  /* Un solo logo grande */
+  #uno { max-width: 600px; margin: 0 auto; }
+  #uno svg, #uno img { display: block; width: 100%; height: auto; }
+  #uno .marco { background: #FFF; border: 5px solid #000; border-radius: 18px; box-shadow: 0 0 0 3px #FFF; padding: 12px; }
+  #uno img { max-height: 380px; object-fit: contain; }
+
+  @keyframes entra { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+  @keyframes brilla { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .chispa { animation: brilla 2.6s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .tarjeta, .chispa, #uno { animation: none !important; } .tarjeta { transition: none; } }
 </style>
 </head>
 <body>
-<svg id="logo" viewBox="0 0 640 330" role="img" aria-label="Logo"></svg>
+<div id="raiz"></div>
 
 <script>
 function enviar(tipo, datos) {
   window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: tipo }, datos), "*");
 }
-const svg = document.getElementById("logo");
-const NOMBRE = "'Pirata One','UnifrakturCook',Georgia,'Times New Roman',serif";
-const ROTULO = "'Oswald','Arial Narrow',Impact,Arial,sans-serif";
+const raiz = document.getElementById("raiz");
+const reducir = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let args = null, sonido = false, ctx = null, firma = "";
 
-function escapar(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+function blip() {
+  if (!sonido) return;
+  try {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") ctx.resume().catch(function () {});
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "square"; o.frequency.setValueAtTime(330, t); o.frequency.exponentialRampToValueAtTime(660, t + 0.09);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.16);
+  } catch (e) {}
+}
 
-/* Rombo pequeño (adorno de flash tatuaje) */
-function rombo(x, y, r) { return '<path d="M ' + x + ' ' + (y - r) + ' L ' + (x + r) + ' ' + y + ' L ' + x + ' ' + (y + r) + ' L ' + (x - r) + ' ' + y + ' Z" fill="#111"/>'; }
+/* ---------- Datos de cada logo: línea pequeña, nombre (1 o 2 líneas) ---------- */
+const LOGOS = [
+  ["EL DERECHO A TENER", ["DERECHOS"]],
+  ["DERECHO A LA", ["EDUCACIÓN"]],
+  ["DERECHO AL ACCESO A LA", ["INFORMACIÓN"]],
+  ["DERECHO A LA", ["PARTICIPACIÓN", "POLÍTICA"]],
+  ["DERECHO AL ACCESO A LA", ["JUSTICIA"]],
+  ["DERECHO AL", ["TRABAJO"]],
+  ["DERECHO A LA", ["DIGNIDAD"]]
+];
 
-function dibujar(prefijo, lineas, descripcion) {
-  const una = lineas.length === 1;
-  const tam = una ? 112 : 74;
-  const ys = una ? [206] : [170, 240];
-  let nombres = "";
+/* ---------- Emblemas de tatuaje tradicional (caja de 200 x 170) ---------- */
+const T = 'stroke="#000" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"';
+const EMBLEMAS = [
+  /* 0 - Corazón atravesado por una daga: el primer derecho */
+  '<path d="M100 156 C16 100 24 34 68 34 C88 34 100 46 100 60 C100 46 112 34 132 34 C176 34 184 100 100 156 Z" fill="#FFF" ' + T + '/>' +
+  '<path d="M44 58 C34 84 48 112 82 138" fill="none" stroke="#000" stroke-width="10" stroke-linecap="round"/>' +
+  '<path d="M150 56 C158 72 156 92 146 110" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>' +
+  '<circle cx="100" cy="8" r="9" fill="#000"/><rect x="95" y="14" width="10" height="20" fill="#000"/>' +
+  '<rect x="62" y="30" width="76" height="13" rx="6" fill="#000" stroke="#FFF" stroke-width="3"/>' +
+  '<path d="M87 44 L113 44 L100 166 Z" fill="#000" stroke="#FFF" stroke-width="3" stroke-linejoin="round"/><path d="M100 52 V146" stroke="#FFF" stroke-width="3"/>',
+  /* 1 - Libro abierto bajo una estrella: educación */
+  '<path d="M100 70 C70 54 34 58 12 70 V140 C34 128 70 124 100 138 Z" fill="#FFF" ' + T + '/>' +
+  '<path d="M100 70 C130 54 166 58 188 70 V140 C166 128 130 124 100 138 Z" fill="#FFF" ' + T + '/>' +
+  '<path d="M28 86 C48 80 70 82 88 90 M28 104 C48 98 70 100 88 108 M28 122 C48 116 70 118 88 126 M172 86 C152 80 130 82 112 90 M172 104 C152 98 130 100 112 108 M172 122 C152 116 130 118 112 126" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>' +
+  '<path d="M10 148 C40 136 72 136 100 150 C128 136 160 136 190 148" fill="none" stroke="#000" stroke-width="7" stroke-linecap="round"/>' +
+  '<polygon points="100,2 109,24 133,24 114,38 121,60 100,46 79,60 86,38 67,24 91,24" fill="#000" stroke="#000" stroke-width="3" stroke-linejoin="round"/>' +
+  '<g stroke="#000" stroke-width="5" stroke-linecap="round"><path d="M52 20 L38 12 M148 20 L162 12 M44 44 L28 44 M156 44 L172 44"/></g>',
+  /* 2 - Ojo con rayos: acceso a la información */
+  '<path d="M8 96 Q100 14 192 96 Q100 178 8 96 Z" fill="#FFF" ' + T + '/>' +
+  '<circle cx="100" cy="96" r="36" fill="#000"/><circle cx="100" cy="96" r="15" fill="#FFF"/><circle cx="114" cy="82" r="7" fill="#FFF"/>' +
+  '<g stroke="#000" stroke-width="6" stroke-linecap="round"><path d="M100 4 V24 M50 12 L58 30 M150 12 L142 30 M14 40 L30 52 M186 40 L170 52"/></g>' +
+  '<path d="M30 130 Q44 146 62 150 M170 130 Q156 146 138 150" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>',
+  /* 3 - Megáfono: participación política */
+  '<path d="M34 72 L132 28 V140 L34 106 Z" fill="#FFF" ' + T + '/>' +
+  '<rect x="14" y="68" width="26" height="44" rx="7" fill="#000"/>' +
+  '<ellipse cx="136" cy="84" rx="17" ry="58" fill="#000" stroke="#000" stroke-width="3"/>' +
+  '<path d="M48 108 L62 152 H88 L78 120" fill="#000"/>' +
+  '<path d="M52 66 L120 40 M52 80 L120 70" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>' +
+  '<path d="M162 54 Q184 84 162 114" fill="none" stroke="#000" stroke-width="7" stroke-linecap="round"/>' +
+  '<path d="M178 34 Q212 84 178 134" fill="none" stroke="#000" stroke-width="7" stroke-linecap="round"/>',
+  /* 4 - Balanza: acceso a la justicia */
+  '<path d="M100 24 V146" stroke="#000" stroke-width="9" stroke-linecap="round"/><circle cx="100" cy="14" r="11" fill="#000"/>' +
+  '<path d="M22 52 Q100 38 178 52" fill="none" stroke="#000" stroke-width="9" stroke-linecap="round"/>' +
+  '<path d="M22 52 L6 112 M22 52 L42 112 M178 52 L158 112 M178 52 L194 112" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>' +
+  '<path d="M0 112 Q24 142 48 112 Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/>' +
+  '<path d="M152 112 Q176 142 200 112 Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/>' +
+  '<path d="M64 156 L74 132 H126 L136 156 Z" fill="#000"/><rect x="52" y="154" width="96" height="12" rx="4" fill="#000"/>',
+  /* 5 - Martillo y llave cruzados: derecho al trabajo */
+  '<g transform="translate(100 88) rotate(45)"><rect x="-8" y="-70" width="16" height="148" rx="7" fill="#FFF" ' + T + '/>' +
+  '<rect x="-34" y="-82" width="68" height="34" rx="6" fill="#000" stroke="#000" stroke-width="5"/><path d="M-34 -66 H34" stroke="#FFF" stroke-width="3"/></g>' +
+  '<g transform="translate(100 88) rotate(-45)"><rect x="-8" y="-50" width="16" height="128" rx="7" fill="#FFF" ' + T + '/>' +
+  '<circle cx="0" cy="-64" r="26" fill="#FFF" ' + T + '/><rect x="-9" y="-96" width="18" height="34" fill="#FFF"/>' +
+  '<path d="M-9 -92 V-66 H9 V-92" fill="none" stroke="#000" stroke-width="6" stroke-linejoin="round"/></g>' +
+  '<circle cx="100" cy="88" r="9" fill="#000" stroke="#FFF" stroke-width="3"/>',
+  /* 6 - Rosa: dignidad */
+  '<path d="M100 108 V162" stroke="#000" stroke-width="10" stroke-linecap="round"/>' +
+  '<path d="M100 134 C132 114 160 124 164 142 C138 154 112 150 100 134 Z" fill="#000"/>' +
+  '<path d="M100 146 C72 128 46 138 40 154 C64 166 90 162 100 146 Z" fill="#000"/>' +
+  '<path d="M100 118 L88 110 L98 128 Z" fill="#000"/>' +
+  '<circle cx="100" cy="62" r="46" fill="#FFF" ' + T + '/>' +
+  '<path d="M100 24 C136 24 146 62 118 76 C94 88 70 68 84 48 C94 36 112 42 110 58" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>' +
+  '<path d="M60 58 C56 88 78 104 100 102 M140 58 C144 88 122 104 100 102" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>' +
+  '<path d="M70 36 C80 28 90 26 98 28" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>'
+];
+
+function estrella4(x, y, r, extra) {
+  return '<path ' + (extra || "") + ' d="M ' + x + ' ' + (y - r) + ' Q ' + x + ' ' + y + ' ' + (x + r) + ' ' + y + ' Q ' + x + ' ' + y + ' ' + x + ' ' + (y + r) +
+         ' Q ' + x + ' ' + y + ' ' + (x - r) + ' ' + y + ' Q ' + x + ' ' + y + ' ' + x + ' ' + (y - r) + ' Z" fill="#000"/>';
+}
+function rombo(x, y, r) { return '<path d="M ' + x + ' ' + (y - r) + ' L ' + (x + r) + ' ' + y + ' L ' + x + ' ' + (y + r) + ' L ' + (x - r) + ' ' + y + ' Z" fill="#000"/>'; }
+function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+
+/* ---------- El logo completo: marco, emblema, cinta con el nombre en lettering ---------- */
+function logoSVG(i, compacto) {
+  const pref = LOGOS[i][0], lineas = LOGOS[i][1], dos = lineas.length > 1;
+  const alto = compacto ? 352 : 404;
+  const mitad = Math.min(250, pref.length * 8.6 + 18);
+  const lin = (320 - mitad - 96) > 20
+    ? '<line x1="96" y1="50" x2="' + (320 - mitad) + '" y2="50" stroke="#000" stroke-width="3"/><line x1="' + (320 + mitad) + '" y1="50" x2="544" y2="50" stroke="#000" stroke-width="3"/>' : "";
+  let nombre = "";
   lineas.forEach(function (l, n) {
-    const ancho = Math.min(530, l.length * tam * 0.56);
-    const t = escapar(l);
-    /* sombra gris detrás + letras negras: efecto de flash de tatuaje */
-    nombres += '<text x="324" y="' + (ys[n] + 4) + '" text-anchor="middle" font-family="' + NOMBRE + '" font-size="' + tam + '" fill="#9A9A9A" textLength="' + ancho + '" lengthAdjust="spacingAndGlyphs">' + t + '</text>';
-    nombres += '<text x="320" y="' + ys[n] + '" text-anchor="middle" font-family="' + NOMBRE + '" font-size="' + tam + '" fill="#111" textLength="' + ancho + '" lengthAdjust="spacingAndGlyphs">' + t + '</text>';
+    const tam = dos ? 42 : 80;
+    const y = dos ? (n === 0 ? 291 : 327) : 320;
+    const ancho = Math.min(420, l.length * tam * 0.5);
+    nombre += '<text x="323" y="' + (y + 3) + '" text-anchor="middle" font-family="\'Pirata One\',\'UnifrakturCook\',Georgia,serif" font-size="' + tam + '" fill="#9A9A9A" textLength="' + ancho + '" lengthAdjust="spacingAndGlyphs">' + esc(l) + '</text>' +
+              '<text x="320" y="' + y + '" text-anchor="middle" font-family="\'Pirata One\',\'UnifrakturCook\',Georgia,serif" font-size="' + tam + '" fill="#000" textLength="' + ancho + '" lengthAdjust="spacingAndGlyphs">' + esc(l) + '</text>';
   });
-  const anchoPref = Math.min(500, prefijo.length * 20);
-  svg.innerHTML =
-    '<g class="entra">' +
-    '<rect x="4" y="4" width="632" height="322" rx="30" fill="#FFFFFF" stroke="#111" stroke-width="8"/>' +
-    '<rect x="18" y="18" width="604" height="294" rx="20" fill="none" stroke="#111" stroke-width="2.5"/>' +
-    rombo(40, 40, 8) + rombo(600, 40, 8) +
-    '<text x="320" y="74" text-anchor="middle" font-family="' + ROTULO + '" font-weight="600" font-size="27" fill="#111" textLength="' + anchoPref + '" lengthAdjust="spacing">' + escapar(prefijo) + '</text>' +
-    '<line x1="90" y1="92" x2="290" y2="92" stroke="#111" stroke-width="3"/><line x1="350" y1="92" x2="550" y2="92" stroke="#111" stroke-width="3"/>' + rombo(320, 92, 9) +
-    nombres +
-    '<polygon points="70,262 570,262 592,283 570,304 70,304 48,283" fill="#111"/>' +
-    '<polygon points="48,283 26,283 36,268 36,298" fill="#111"/><polygon points="592,283 614,283 604,268 604,298" fill="#111"/>' +
-    '<text x="320" y="291" text-anchor="middle" font-family="' + ROTULO + '" font-weight="600" font-size="19" fill="#FFFFFF" textLength="470" lengthAdjust="spacing">DERECHOS · SON TUYOS · DEFIÉNDELOS</text>' +
-    '</g>';
-  svg.setAttribute("aria-label", descripcion || ("Logo: " + prefijo + " " + lineas.join(" ")));
+  const barra = compacto ? "" :
+    '<rect x="70" y="356" width="500" height="34" rx="8" fill="#000"/>' +
+    '<text x="320" y="381" text-anchor="middle" font-family="\'Oswald\',Arial,sans-serif" font-weight="700" font-size="19" fill="#FFF" textLength="460" lengthAdjust="spacing">DERECHOS · SON TUYOS · DEFIÉNDELOS</text>';
+  return '<svg viewBox="0 0 640 ' + alto + '" role="img" aria-label="Logo: ' + esc(pref + " " + lineas.join(" ")) + '">' +
+    '<rect x="4" y="4" width="632" height="' + (alto - 8) + '" rx="28" fill="#FFF" stroke="#000" stroke-width="8"/>' +
+    '<rect x="18" y="18" width="604" height="' + (alto - 36) + '" rx="18" fill="none" stroke="#000" stroke-width="2.5"/>' +
+    estrella4(46, 50, 15, 'class="chispa"') + estrella4(594, 50, 15, 'class="chispa" style="animation-delay:1.2s"') +
+    '<text x="320" y="58" text-anchor="middle" font-family="\'Oswald\',Arial,sans-serif" font-weight="700" font-size="25" fill="#000" textLength="' + Math.min(500, pref.length * 17) + '" lengthAdjust="spacing">' + esc(pref) + '</text>' +
+    lin + rombo(320, 52, 0) +
+    '<g transform="translate(220 70)">' + EMBLEMAS[i] + '</g>' +
+    estrella4(112, 150, 14, 'class="chispa" style="animation-delay:.6s"') + estrella4(528, 150, 14, 'class="chispa" style="animation-delay:1.8s"') +
+    rombo(86, 190, 7) + rombo(554, 190, 7) +
+    /* cinta (parte de atrás, luego el cuerpo y las puntas dobladas) */
+    '<polygon points="26,270 100,252 100,332 26,350 52,310" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
+    '<polygon points="614,270 540,252 540,332 614,350 588,310" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
+    '<path d="M96 250 Q208 232 320 250 T544 250 L544 330 Q432 348 320 330 T96 330 Z" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
+    '<polygon points="100,332 100,300 68,320" fill="#000"/><polygon points="540,332 540,300 572,320" fill="#000"/>' +
+    nombre + barra + '</svg>';
 }
 
+function imagenPropia(i, datos) {
+  return '<img class="propio" alt="Logo: ' + esc(LOGOS[i][0] + " " + LOGOS[i][1].join(" ")) + '" src="data:image/png;base64,' + datos + '">';
+}
+
+/* ---------- Dibujo según el modo ---------- */
 function ajustar() {
-  enviar("streamlit:setFrameHeight", { height: Math.ceil(svg.getBoundingClientRect().height) + 6 });
+  enviar("streamlit:setFrameHeight", { height: Math.ceil(raiz.getBoundingClientRect().height) });
 }
-new ResizeObserver(ajustar).observe(svg);
+new ResizeObserver(ajustar).observe(raiz);
 
-let firma = "";
+function dibujarCuadricula(a) {
+  const hechos = new Set(a.completados || []);
+  let html = '<div id="grid">';
+  for (let i = 0; i < LOGOS.length; i++) {
+    const hecho = hechos.has(i);
+    const propio = a.propios && a.propios[i];
+    html += '<div class="tarjeta' + (hecho ? " hecho" : "") + '" data-i="' + i + '" role="button" tabindex="0" style="animation-delay:' + (i * 0.07).toFixed(2) + 's" aria-label="' +
+      esc((a.nombres && a.nombres[i]) || LOGOS[i][1].join(" ")) + (hecho ? " (completado)" : "") + '">' +
+      '<div class="num">' + (i + 1) + '</div>' + (hecho ? '<div class="listo">✓ LISTO</div>' : "") +
+      (propio ? imagenPropia(i, propio) : logoSVG(i, true)) +
+      '<div class="jugar' + (hecho ? " repasar" : "") + '">' + (hecho ? "Repasar" : "Jugar") + ' →</div></div>';
+  }
+  raiz.innerHTML = html + '</div>';
+  raiz.querySelectorAll(".tarjeta").forEach(function (t) {
+    function elegir() { blip(); enviar("streamlit:setComponentValue", { value: { i: parseInt(t.getAttribute("data-i"), 10), t: Date.now() }, dataType: "json" }); }
+    t.addEventListener("click", elegir);
+    t.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); elegir(); } });
+  });
+}
+
+function dibujarUno(a) {
+  const i = a.i || 0, propio = a.propios && a.propios[i];
+  raiz.innerHTML = '<div id="uno">' + (propio ? '<div class="marco">' + imagenPropia(i, propio) + '</div>' : logoSVG(i, false)) + '</div>';
+}
+
 window.addEventListener("message", function (e) {
   if (!e.data || e.data.type !== "streamlit:render") return;
-  const a = e.data.args || {};
-  const f = JSON.stringify(a);
-  if (f !== firma) { firma = f; dibujar(a.prefijo || "", a.lineas || [""], a.descripcion); }
+  args = e.data.args || {};
+  sonido = !!args.sonido;
+  const f = JSON.stringify([args.modo, args.i, args.completados, args.nombres, (args.propios || []).map(function (p) { return p ? p.length : 0; })]);
+  if (f !== firma) {
+    firma = f;
+    if (args.modo === "logo") dibujarUno(args); else dibujarCuadricula(args);
+  }
   ajustar();
 });
 
 enviar("streamlit:componentReady", { apiVersion: 1 });
-dibujar("DERECHO A LA", ["DIGNIDAD"]);
+dibujarCuadricula({ completados: [] });
 ajustar();
 </script>
 </body>
@@ -1649,7 +1793,7 @@ ajustar();
 @st.cache_resource
 def preparar_componentes():
     """Escribe los componentes en una carpeta temporal y copia tus imágenes. Devuelve la carpeta."""
-    paquetes = {"juego": HTML_JUEGO, "progreso": HTML_PROGRESO, "logo": HTML_LOGO}
+    paquetes = {"juego": HTML_JUEGO, "progreso": HTML_PROGRESO, "derechos": HTML_DERECHOS}
     huella = hashlib.md5("".join(paquetes.values()).encode("utf-8")).hexdigest()[:10]
     raiz = os.path.join(tempfile.gettempdir(), f"bajo_la_piel_{huella}")
     for nombre, contenido in paquetes.items():
@@ -1665,7 +1809,7 @@ def preparar_componentes():
 _RAIZ = preparar_componentes()
 escena_componente = components.declare_component("escena_interactiva", path=os.path.join(_RAIZ, "juego"))
 progreso_componente = components.declare_component("progreso_stencil", path=os.path.join(_RAIZ, "progreso"))
-logo_componente = components.declare_component("logo_tatuaje", path=os.path.join(_RAIZ, "logo"))
+derechos_componente = components.declare_component("derechos_logos", path=os.path.join(_RAIZ, "derechos"))
 
 
 # --------------------------------------------------
