@@ -3,24 +3,21 @@
 # Juego educativo sobre derechos para tatuadores
 # Basado en la serie "Derechos. Son tuyos. Defiéndelos."
 # de Espacios Abiertos y el Centro de Periodismo Investigativo
-# ==================================================
-# ==================================================
-# BAJO LA PIEL
-# Juego educativo sobre derechos para tatuadores
-# Basado en la serie "Derechos. Son tuyos. Defiéndelos."
-# de Espacios Abiertos y el Centro de Periodismo Investigativo
 #
 # TODO EL JUEGO VIVE EN ESTE ÚNICO ARCHIVO (app.py).
-# Opcional: una carpeta "imagenes" al lado de app.py para tus ilustraciones.
+# Opcional: una carpeta "imagenes" al lado de app.py con tus ilustraciones y logos.
 # ==================================================
+import base64
 import hashlib
+import html as html_lib
+import io
 import os
 import shutil
 import tempfile
 
 import streamlit as st
 import streamlit.components.v1 as components
-from PIL import Image
+from PIL import Image, ImageOps
 
 # --------------------------------------------------
 # 1. Configuración general
@@ -37,7 +34,7 @@ URL_APP = ""  # Pega aquí el enlace de tu app cuando ya lo tengas
 TOTAL = 7
 MODO_CALIBRACION = False  # Pon True para ver x, y al tocar tus ilustraciones y ubicar los objetos
 
-# Tus ilustraciones (opcional) van en la carpeta "imagenes", junto a app.py:
+# Tus ilustraciones y logos (opcional) van en la carpeta "imagenes", junto a app.py:
 #   exterior_shop.png, escena_1.png ... escena_7.png, logo_1.png ... logo_7.png
 BASE = os.path.dirname(os.path.abspath(__file__))
 CARPETA_IMG = os.path.join(BASE, "imagenes")
@@ -390,34 +387,36 @@ DERECHOS = [
 
 # --------------------------------------------------
 # 2b. Objetos interactivos (hotspots) de cada escena
-# Formato: (nombre del objeto, x %, y %, radio %, emoji provisional)
+# Formato: (nombre del objeto, x %, y %, radio %, dibujo provisional)
 #   x, y  = centro del objeto, en porcentaje del ancho y alto de la imagen
 #   radio = tamaño de la zona, en porcentaje del ancho de la imagen
-#   emoji = dibujo provisional que se ve mientras no subas tu ilustración
+#   dibujo = icono en tinta que se ve mientras no subas tu ilustración
+#            (puerta, mochila, cartel, folleto, persona, nota, sobre, laptop, edificio, megafono,
+#             dialogo, microfono, telefono, reloj, mascarilla, cansado, burla, dueno)
 # El orden coincide con las 3 pistas: 1) qué pasa, 2) quién se afecta, 3) qué derecho.
 # Ajusta x, y con MODO_CALIBRACION = True cuando ya tengas tus ilustraciones.
 # --------------------------------------------------
 HOTSPOTS = {
-    0: [("La puerta", 82, 55, 9, "🚪"), ("La mochila del cliente", 28, 72, 8, "🎒"), ("El cartel de la pared", 52, 22, 8, "📋")],
-    1: [("El folleto del curso", 25, 60, 8, "📄"), ("La tatuadora", 50, 50, 9, "🧑‍🎨"), ("La nota sin intérprete", 78, 30, 8, "📝")],
-    2: [("El tablón de cartas", 22, 35, 9, "✉️"), ("Los tatuadores frente a la laptop", 52, 60, 9, "💻"), ("El sello de la agencia", 80, 30, 8, "🏛️")],
-    3: [("El afiche de la vista pública", 22, 35, 9, "📢"), ("Los dos tatuadores", 55, 62, 9, "💬"), ("El micrófono vacío", 82, 55, 8, "🎤")],
-    4: [("Los mensajes sin responder", 25, 58, 8, "📱"), ("La tatuadora", 52, 50, 9, "🧑‍🎨"), ("La puerta de la oficina", 82, 40, 9, "🚪")],
-    5: [("El reloj", 22, 25, 8, "🕛"), ("El cuarto sin ventilación", 78, 50, 10, "😷"), ("El tatuador agotado", 48, 62, 9, "😩")],
-    6: [("El cliente que se burla", 25, 55, 9, "😏"), ("La tatuadora", 52, 55, 9, "🧑‍🎨"), ("El dueño", 80, 50, 9, "🤷")],
+    0: [("La puerta", 82, 52, 8, "puerta"), ("La mochila del cliente", 26, 70, 8, "mochila"), ("El cartel de la pared", 50, 24, 8, "cartel")],
+    1: [("El folleto del curso", 24, 62, 8, "folleto"), ("La tatuadora", 50, 56, 8, "persona"), ("La nota sin intérprete", 80, 30, 8, "nota")],
+    2: [("El tablón de cartas", 22, 34, 8, "sobre"), ("Los tatuadores frente a la laptop", 52, 62, 8, "laptop"), ("El sello de la agencia", 82, 30, 8, "edificio")],
+    3: [("El afiche de la vista pública", 22, 34, 8, "megafono"), ("Los dos tatuadores", 52, 62, 8, "dialogo"), ("El micrófono vacío", 82, 52, 8, "microfono")],
+    4: [("Los mensajes sin responder", 24, 60, 8, "telefono"), ("La tatuadora", 52, 56, 8, "persona"), ("La puerta de la oficina", 82, 46, 8, "puerta")],
+    5: [("El reloj", 22, 26, 8, "reloj"), ("El cuarto sin ventilación", 80, 50, 8, "mascarilla"), ("El tatuador agotado", 48, 62, 8, "cansado")],
+    6: [("El cliente que se burla", 24, 58, 8, "burla"), ("La tatuadora", 52, 58, 8, "persona"), ("El dueño", 80, 52, 8, "dueno")],
 }
 
 # Luces animadas que se superponen a TUS ilustraciones (si usas las provisionales, ya traen las suyas).
 # tipo: "neon" parpadea, "lampara" late suave. x, y, r en % de la imagen.
 LUCES_EXTERIOR = [
-    {"tipo": "neon", "x": 50, "y": 22, "r": 22, "color": "#FF3B6B"},
-    {"tipo": "lampara", "x": 12, "y": 48, "r": 16, "color": "#FFD27A"},
+    {"tipo": "neon", "x": 50, "y": 22, "r": 22, "color": "#FFFFFF"},
 ]
 LUCES_ESCENA = [
-    {"tipo": "lampara", "x": 50, "y": 10, "r": 30, "color": "#FFD27A"},
+    {"tipo": "lampara", "x": 50, "y": 10, "r": 30, "color": "#FFFFFF"},
 ]
 
-# Logos con lettering de tatuaje: (línea pequeña de arriba, [nombre grande en 1 o 2 líneas])
+# Lettering de respaldo para cada logo (se usa solo si no subes tu logo_N.png):
+# (línea pequeña de arriba, [nombre grande en 1 o 2 líneas])
 LOGOS = [
     ("EL DERECHO A TENER", ["DERECHOS"]),
     ("DERECHO A LA", ["EDUCACIÓN"]),
@@ -427,6 +426,7 @@ LOGOS = [
     ("DERECHO AL", ["TRABAJO"]),
     ("DERECHO A LA", ["DIGNIDAD"]),
 ]
+LOGOS_BN = True  # True: pasa tus logos a blanco y negro con mucho contraste
 
 # --------------------------------------------------
 # 3. Estado de la aplicación
@@ -451,61 +451,108 @@ def ir_a(pantalla):
 
 
 # --------------------------------------------------
-# 4. Estilos visuales
+# 4. Estilos visuales: blanco y negro, estilo tatuaje
 # --------------------------------------------------
-if st.get_option("theme.base") == "dark":
-    st.markdown(
-        """
-<style>
-.stApp { background: radial-gradient(ellipse at 50% -10%, #2A1A1F 0%, #14110F 55%, #0B0908 100%); }
-</style>
-""",
-        unsafe_allow_html=True,
-    )
-
 st.markdown(
     """
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Pirata+One&family=Oswald:wght@500;700&display=swap');
+
+/* Página negra, textos blancos */
+.stApp { background: #0A0A0A; }
+[data-testid="stHeader"] { background: transparent; }
 .block-container { max-width: 1100px; padding-top: 1.5rem; padding-bottom: 4rem; }
+.stApp [data-testid="stMarkdownContainer"] p,
+.stApp [data-testid="stMarkdownContainer"] li,
+.stApp [data-testid="stCaptionContainer"],
+.stApp [data-testid="stWidgetLabel"] p,
+.stApp label p, .stApp label span { color: #FFFFFF; }
+.stApp h1, .stApp h2, .stApp h3 {
+  color: #FFFFFF; font-family: 'Pirata One', 'UnifrakturCook', Georgia, serif; font-weight: 400; letter-spacing: .02em;
+}
+.stApp h2 { font-size: 2.6rem; line-height: 1.1; }
+.stApp h3 { font-size: 1.8rem; }
+
+/* Botones: blanco con borde negro / negro con borde blanco */
+.stApp div[data-testid="stButton"] button, .stApp a[data-testid^="stBaseLinkButton"] {
+  width: 100%; min-height: 3.2rem; border-radius: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  font-family: 'Oswald', Arial, sans-serif; border: 3px solid #000; background: #FFFFFF; color: #000;
+  box-shadow: 4px 5px 0 #FFFFFF55; transition: transform .1s, box-shadow .1s;
+}
+.stApp div[data-testid="stButton"] button *, .stApp a[data-testid^="stBaseLinkButton"] * { color: inherit !important; }
+.stApp div[data-testid="stButton"] button[kind="primary"], .stApp div[data-testid="stButton"] button[data-testid="stBaseButton-primary"] {
+  background: #000; color: #FFF; border: 3px solid #FFF;
+}
+.stApp div[data-testid="stButton"] button:hover, .stApp a[data-testid^="stBaseLinkButton"]:hover { transform: translate(-2px, -2px); box-shadow: 6px 7px 0 #FFFFFF; }
+.stApp div[data-testid="stButton"] button:disabled { opacity: .4; box-shadow: none; }
+
+/* Portada */
 .hero {
-  padding: 2rem; border-radius: 22px; margin: 1rem 0 1.2rem 0; border: 2px solid #FFFFFF;
-  background: linear-gradient(135deg, #14110F 0%, #3A2A24 100%); color: #FFFFFF;
+  padding: 2rem; border-radius: 16px; margin: 1.2rem 0 1.2rem 0; border: 4px solid #FFF; outline: 2px dashed #FFF; outline-offset: 6px;
+  background: #000; color: #FFF; text-align: center;
 }
-.hero h1 { color: #FFFFFF; margin: 0; font-size: 3.2rem; line-height: 1.05; font-weight: 800; letter-spacing: .02em; }
-.hero p { color: #FFFFFF; font-size: 1.15rem; line-height: 1.55; margin: 0.8rem 0 0 0; max-width: 760px; }
-.hero .sello { color: #FFFFFF; font-size: 0.95rem; font-weight: 700; letter-spacing: .08em; opacity: .85; }
-.card-derecho {
-  border-radius: 18px; padding: 1.2rem; margin-bottom: 0.4rem;
-  border: 3px solid #FFFFFF; min-height: 150px; box-shadow: 0 6px 16px rgba(0, 0, 0, .3);
+.hero h1 { color: #FFF; margin: 0; font-size: 4.6rem; line-height: 1; font-family: 'Pirata One', Georgia, serif; font-weight: 400; }
+.hero p { color: #FFF; font-size: 1.15rem; line-height: 1.55; margin: 0.8rem auto 0 auto; max-width: 700px; }
+.hero .sello { color: #FFF; font-family: 'Oswald', Arial, sans-serif; font-size: .95rem; font-weight: 700; letter-spacing: .3em; }
+.adorno { color: #FFF; text-align: center; letter-spacing: .6em; font-size: 1rem; margin: .2rem 0; }
+
+/* Tarjetas blancas con tinta negra */
+.carta {
+  background: #FFFFFF; color: #000; border: 5px solid #000; border-radius: 16px; padding: 1rem .8rem .9rem .8rem;
+  box-shadow: 0 0 0 3px #FFF, 8px 9px 0 3px #FFFFFF44; text-align: center; margin-bottom: .6rem; position: relative; min-height: 270px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
 }
-.card-derecho.hecho { box-shadow: 0 0 0 3px #2E9E5B, 0 6px 16px rgba(0, 0, 0, .3); }
-.card-icono { font-size: 2.2rem; }
-.card-titulo { font-size: 1.2rem; font-weight: 750; margin: 0.3rem 0; }
-.card-estado { font-size: 1rem; font-weight: 650; color: #2B2320; }
-.situacion {
-  background: #F7F8FA; border-left: 6px solid #304D6D; border-radius: 10px;
-  padding: 1.1rem 1.3rem; font-size: 1.1rem; line-height: 1.55; margin: 0.8rem 0 1rem 0; color: #1B1B1B;
-}
-.pista {
-  background: #FFF8E1; border-left: 6px solid #E0A800; border-radius: 10px;
-  padding: .8rem 1.1rem; font-size: 1.05rem; line-height: 1.5; margin: .5rem 0; color: #1B1B1B;
-  animation: aparece .45s ease-out both;
-}
-.explicacion {
-  background: #EDF8F0; border-left: 6px solid #27653A; border-radius: 10px;
-  padding: 1.1rem 1.3rem; font-size: 1.1rem; line-height: 1.55; margin: 1rem 0; color: #1B1B1B;
-}
-.resumen { font-size: 1.1rem; line-height: 1.6; color: #1B1B1B; }
-.pie { text-align: center; opacity: .75; font-size: 0.9rem; margin-top: 3rem; }
-div[data-testid="stButton"] button, a[data-testid^="stBaseLinkButton"] {
-  width: 100%; border-radius: 999px; min-height: 3rem; font-weight: 650;
-}
+.carta.hecho { background: #F0F0F0; }
+.carta-num { position: absolute; left: 10px; top: 8px; background: #000; color: #FFF; width: 34px; height: 34px; border-radius: 50%;
+             display: flex; align-items: center; justify-content: center; font-family: 'Oswald', Arial, sans-serif; font-weight: 700; }
+.carta-logo { width: 100%; min-height: 170px; display: flex; align-items: center; justify-content: center; }
+.carta-logo img { max-width: 100%; max-height: 170px; object-fit: contain; display: block; }
+.carta-nombre { color: #000; font-family: 'Oswald', Arial, sans-serif; font-weight: 700; font-size: 1.05rem; text-transform: uppercase; letter-spacing: .06em; margin-top: .4rem; }
+.carta-estado { margin-top: .5rem; display: inline-block; padding: 3px 14px; border-radius: 999px; font-family: 'Oswald', Arial, sans-serif; font-weight: 700;
+                letter-spacing: .1em; font-size: .85rem; border: 3px solid #000; color: #000; background: #FFF; }
+.carta.hecho .carta-estado { background: #000; color: #FFF; }
+.lt-pre { color: #000; font-family: 'Oswald', Arial, sans-serif; font-weight: 700; letter-spacing: .12em; font-size: .85rem; border-bottom: 3px solid #000; padding-bottom: 6px; display: inline-block; }
+.lt-nom { color: #000; font-family: 'Pirata One', 'UnifrakturCook', Georgia, serif; line-height: .95; font-size: 3rem; margin-top: 8px; text-shadow: 3px 3px 0 #BBB; }
+.lt-nom.dos { font-size: 2.1rem; }
+.logo-grande { background: #FFF; border: 5px solid #000; border-radius: 16px; box-shadow: 0 0 0 3px #FFF; padding: 14px; margin: .4rem auto 1rem auto;
+               max-width: 420px; display: flex; justify-content: center; }
+.logo-grande img { max-width: 100%; max-height: 360px; display: block; }
+
+.situacion { background: #FFF; color: #000; border: 4px solid #000; box-shadow: 0 0 0 3px #FFF; border-radius: 12px;
+             padding: 1.1rem 1.3rem; font-size: 1.15rem; line-height: 1.55; margin: .8rem 0 1.2rem 0; }
+.pista { background: #FFF; color: #000; border: 4px solid #000; box-shadow: 0 0 0 3px #FFF; border-radius: 12px;
+         padding: .8rem 1.1rem; font-size: 1.05rem; line-height: 1.5; margin: .7rem 0; animation: aparece .45s ease-out both; }
+.pista .tag { display: inline-block; background: #000; color: #FFF; font-family: 'Oswald', Arial, sans-serif; letter-spacing: .12em; font-weight: 700;
+              font-size: .8rem; padding: 2px 10px; border-radius: 6px; margin-right: 8px; }
+.explicacion { background: #FFF; color: #000; border: 4px solid #000; box-shadow: 0 0 0 3px #FFF; border-radius: 12px;
+               padding: 1.1rem 1.3rem; font-size: 1.1rem; line-height: 1.55; margin: 1rem 0; }
+.resumen { color: #000; font-size: 1.12rem; line-height: 1.6; }
+.titulo-carta { color: #000; font-family: 'Pirata One', Georgia, serif; font-size: 2.2rem; line-height: 1.05; margin-bottom: .4rem; }
+
+/* Resultado de la decisión: correcto / incorrecto */
+.veredicto { border: 5px solid #000; box-shadow: 0 0 0 3px #FFF; border-radius: 14px; padding: .8rem 1.2rem; margin: .6rem 0 .9rem 0;
+             font-family: 'Pirata One', Georgia, serif; font-size: 2.4rem; line-height: 1.1; animation: aparece .45s ease-out both; }
+.veredicto.ok { background: #000; color: #FFF; border-color: #FFF; }
+.veredicto.no { background: #FFF; color: #000; background-image: repeating-linear-gradient(45deg, #FFF 0 12px, #E4E4E4 12px 24px); }
+.veredicto small { display: block; font-family: Arial, sans-serif; font-size: 1.05rem; line-height: 1.5; margin-top: .3rem; }
+.op { display: flex; gap: 12px; align-items: flex-start; background: #FFF; color: #000; border: 4px solid #000; box-shadow: 0 0 0 3px #FFF;
+      border-radius: 12px; padding: .7rem 1rem; margin: .5rem 0; font-size: 1.05rem; line-height: 1.45; }
+.op .marca { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+             font-weight: 900; font-size: 1.2rem; border: 3px solid #000; }
+.op-ok .marca { background: #000; color: #FFF; }
+.op-no .marca { background: #FFF; color: #000; }
+.op-no { background-image: repeating-linear-gradient(45deg, #FFF 0 12px, #F1F1F1 12px 24px); }
+.op .tuya { display: inline-block; margin-left: 10px; background: #000; color: #FFF; font-family: 'Oswald', Arial, sans-serif; font-size: .72rem;
+            letter-spacing: .12em; padding: 2px 8px; border-radius: 6px; vertical-align: middle; }
+
+.pie { text-align: center; color: #FFF; opacity: .7; font-size: .9rem; margin-top: 3rem; }
 @keyframes aparece { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.card-derecho, .situacion, .explicacion, .hero { animation: aparece .5s ease-out both; }
-@media (prefers-reduced-motion: reduce) { .card-derecho, .situacion, .explicacion, .hero, .pista { animation: none; } }
+.carta, .situacion, .explicacion, .hero { animation: aparece .5s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .carta, .situacion, .explicacion, .hero, .pista, .veredicto { animation: none; } }
 @media (max-width: 700px) {
-  .hero h1 { font-size: 2.1rem; }
+  .hero h1 { font-size: 3rem; }
   .hero { padding: 1.3rem; }
+  .stApp h2 { font-size: 2rem; }
 }
 </style>
 """,
@@ -516,16 +563,19 @@ div[data-testid="stButton"] button, a[data-testid^="stBaseLinkButton"] {
 # --------------------------------------------------
 # 5. Funciones de ayuda
 # --------------------------------------------------
-def bloque(html):
+def bloque(html_texto):
     """Muestra HTML sin sangrías ni líneas vacías (evita que Markdown lo rompa)."""
-    limpio = "\n".join(l.strip() for l in html.splitlines() if l.strip())
+    limpio = "\n".join(l.strip() for l in html_texto.splitlines() if l.strip())
     st.markdown(limpio, unsafe_allow_html=True)
 
 
-def ruta_imagen(archivo):
-    """Ruta de una ilustración si existe en la carpeta imagenes/; si no, None."""
-    ruta = os.path.join(CARPETA_IMG, archivo)
-    return ruta if os.path.exists(ruta) else None
+def ruta_imagen(nombre):
+    """Busca imagenes/<nombre>.png (o .jpg, .jpeg, .webp). Devuelve la ruta o None."""
+    for ext in (".png", ".jpg", ".jpeg", ".webp"):
+        ruta = os.path.join(CARPETA_IMG, nombre + ext)
+        if os.path.exists(ruta):
+            return ruta
+    return None
 
 
 def proporcion_de(ruta):
@@ -536,24 +586,23 @@ def proporcion_de(ruta):
         return im.width / im.height
 
 
-def mostrar_escena(*, clave, modo, alt, archivo, hotspots=None, encontrados=None,
-                   ayuda=False, acento="#7A1F2B", neon="", luces=None):
+def mostrar_escena(*, clave, modo, alt, nombre, hotspots=None, encontrados=None,
+                   ayuda=False, neon="", luces=None):
     """Dibuja la escena animada (fachada o interior). Devuelve el objeto tocado, si lo hubo."""
-    ruta = ruta_imagen(archivo)
+    ruta = ruta_imagen(nombre)
     return escena_componente(
         modo=modo,
         alt=alt,
-        imagen=f"imagenes/{archivo}" if ruta else None,
+        imagen=f"imagenes/{os.path.basename(ruta)}" if ruta else None,
         proporcion=proporcion_de(ruta),
         hotspots=[
-            {"k": k, "nombre": h[0], "x": h[1], "y": h[2], "r": h[3], "emoji": h[4]}
+            {"k": k, "nombre": h[0], "x": h[1], "y": h[2], "r": h[3], "icono": h[4]}
             for k, h in enumerate(hotspots or [])
         ],
         encontrados=list(encontrados or []),
         ayuda=ayuda,
         sonido=st.session_state.sonido_pref,
         calibracion=MODO_CALIBRACION and modo != "exterior",
-        acento=acento,
         neon=neon,
         luces=luces or [],
         key=clave,
@@ -561,24 +610,44 @@ def mostrar_escena(*, clave, modo, alt, archivo, hotspots=None, encontrados=None
     )
 
 
-def mostrar_logo(i):
-    """Logo del derecho: tu archivo logo_N.png (sobre tarjeta blanca) o, si no hay, lettering de tatuaje."""
-    ruta = ruta_imagen(f"logo_{i + 1}.png")
-    if ruta:
-        # El logo se pasa a blanco y negro y se coloca sobre una tarjeta blanca: así nunca desaparece sobre fondo oscuro.
-        from PIL import ImageOps
-        logo = Image.open(ruta).convert("RGBA")
-        sobre_blanco = Image.new("RGBA", logo.size, (255, 255, 255, 255))
-        sobre_blanco.alpha_composite(logo)
-        gris = ImageOps.autocontrast(sobre_blanco.convert("L"))
-        if gris.getextrema()[0] > 235:  # logo blanco sobre transparente: se invierte
+@st.cache_data(show_spinner=False)
+def logo_base64(i):
+    """Tu logo_N.png listo para mostrar: sobre fondo blanco y (si LOGOS_BN) en blanco y negro. None si no hay logo."""
+    ruta = ruta_imagen(f"logo_{i + 1}")
+    if not ruta:
+        return None
+    logo = Image.open(ruta).convert("RGBA")
+    sobre_blanco = Image.new("RGBA", logo.size, (255, 255, 255, 255))
+    sobre_blanco.alpha_composite(logo)
+    resultado = sobre_blanco.convert("RGB")
+    if LOGOS_BN:
+        gris = ImageOps.autocontrast(resultado.convert("L"), cutoff=2)
+        if gris.getextrema()[0] > 235:  # era un logo blanco sobre transparente: se invierte
             sobre_negro = Image.new("RGBA", logo.size, (0, 0, 0, 255))
             sobre_negro.alpha_composite(logo)
-            gris = ImageOps.invert(ImageOps.autocontrast(sobre_negro.convert("L")))
-        margen = max(24, gris.width // 12)
-        tarjeta = Image.new("RGB", (gris.width + 2 * margen, gris.height + 2 * margen), "white")
-        tarjeta.paste(gris, (margen, margen))
-        st.image(tarjeta, width=360, caption=f"Logo: {DERECHOS[i]['nombre']}")
+            gris = ImageOps.invert(ImageOps.autocontrast(sobre_negro.convert("L"), cutoff=2))
+        resultado = gris.convert("RGB")
+    resultado.thumbnail((700, 700))
+    memoria = io.BytesIO()
+    resultado.save(memoria, "PNG", optimize=True)
+    return base64.b64encode(memoria.getvalue()).decode("ascii")
+
+
+def logo_html(i):
+    """Logo de la tarjeta: tu imagen o, si no la has subido, el nombre en lettering de tatuaje."""
+    datos = logo_base64(i)
+    if datos:
+        return f'<img src="data:image/png;base64,{datos}" alt="Logo: {DERECHOS[i]["nombre"]}">'
+    prefijo, lineas = LOGOS[i]
+    clase = "lt-nom dos" if len(lineas) > 1 else "lt-nom"
+    return f'<div><div class="lt-pre">{prefijo}</div><div class="{clase}">{"<br>".join(lineas)}</div></div>'
+
+
+def mostrar_logo(i):
+    """Logo grande de la pantalla 'Conoce el derecho'."""
+    datos = logo_base64(i)
+    if datos:
+        bloque(f'<div class="logo-grande"><img src="data:image/png;base64,{datos}" alt="Logo: {DERECHOS[i]["nombre"]}"></div>')
     else:
         prefijo, lineas = LOGOS[i]
         logo_componente(
@@ -604,12 +673,17 @@ def barra_superior():
     """Inicio, sonido y barra de progreso: presentes en todas las pantallas internas."""
     col_inicio, col_progreso = st.columns([1, 3])
     with col_inicio:
-        if st.button("🏠 Inicio", key="btn_inicio"):
+        if st.button("Inicio", key="btn_inicio"):
             ir_a("home")
         st.session_state.sonido_pref = st.toggle(
-            "🔊 Sonido", value=st.session_state.sonido_pref, key="w_sonido")
+            "Sonido", value=st.session_state.sonido_pref, key="w_sonido")
     with col_progreso:
         barra_progreso()
+
+
+def aciertos():
+    """Cuántas decisiones fueron la mejor opción."""
+    return sum(1 for i, dec in st.session_state.decisiones.items() if DERECHOS[i]["opciones"][dec][1])
 
 
 def pie_de_pagina():
@@ -629,8 +703,8 @@ def pie_de_pagina():
 # --------------------------------------------------
 def pantalla_home():
     mostrar_escena(
-        clave="exterior", modo="exterior", archivo="exterior_shop.png",
-        alt="Ilustración de la fachada de un tattoo shop de noche, con el letrero de neón «Bajo la piel» y la puerta abierta.",
+        clave="exterior", modo="exterior", nombre="exterior_shop",
+        alt="Ilustración en blanco y negro de la fachada de un tattoo shop de noche, con el letrero «Bajo la piel» y la puerta abierta.",
         neon="BAJO LA PIEL", luces=LUCES_EXTERIOR,
     )
     bloque(
@@ -638,6 +712,7 @@ def pantalla_home():
         <div class="hero">
         <div class="sello">JUEGO EDUCATIVO</div>
         <h1>Bajo la piel</h1>
+        <div class="adorno">✦ ✦ ✦</div>
         <p>Entra al estudio, mira lo que pasa y descubre qué derechos están en juego
         en el día a día de quienes tatúan.</p>
         </div>
@@ -645,12 +720,12 @@ def pantalla_home():
     )
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("🖋️ Empezar", type="primary", key="btn_empezar"):
+        if st.button("Empezar", type="primary", key="btn_empezar"):
             ir_a("selector")
     with col2:
-        st.link_button("📖 Sobre el proyecto", URL_PROYECTO)
+        st.link_button("Sobre el proyecto", URL_PROYECTO)
     st.session_state.sonido_pref = st.toggle(
-        "🔊 Sonido", value=st.session_state.sonido_pref, key="w_sonido_home")
+        "Sonido", value=st.session_state.sonido_pref, key="w_sonido_home")
     if URL_APP:
         st.caption("Comparte el juego copiando este enlace:")
         st.code(URL_APP, language=None)
@@ -665,18 +740,18 @@ def pantalla_selector():
     for i, d in enumerate(DERECHOS):
         with columnas[i % 3]:
             hecho = i in st.session_state.completados
-            estado = "✓ Completado" if hecho else "Pendiente"
+            estado = "✓ COMPLETADO" if hecho else "PENDIENTE"
             bloque(
                 f"""
-                <div class="card-derecho{' hecho' if hecho else ''}" style="background:{d['fondo']}; border-top:6px solid {d['acento']};">
-                <div class="card-icono">{d['icono']}</div>
-                <div class="card-titulo" style="color:{d['acento']};">{i + 1}. {d['nombre']}</div>
-                <div class="card-estado">{estado}</div>
+                <div class="carta{' hecho' if hecho else ''}">
+                <div class="carta-num">{i + 1}</div>
+                <div class="carta-logo">{logo_html(i)}</div>
+                <div class="carta-nombre">{d['nombre']}</div>
+                <div class="carta-estado">{estado}</div>
                 </div>
                 """
             )
-            etiqueta = "Repasar" if hecho else "Jugar"
-            if st.button(etiqueta, key=f"sel_{i}"):
+            if st.button("Repasar" if hecho else "Jugar", key=f"sel_{i}"):
                 st.session_state.actual = i
                 ir_a("escena")
     pie_de_pagina()
@@ -696,21 +771,36 @@ def dialogo_decision(i):
             st.rerun()  # cierra la ventana
 
 
+def mostrar_resultado(d, decision):
+    """Dice si la decisión fue correcta o incorrecta y marca cada opción."""
+    _, correcta, retro = d["opciones"][decision]
+    if correcta:
+        bloque(f'<div class="veredicto ok">✓ ¡Correcto!<small>{html_lib.escape(retro)}</small></div>')
+    else:
+        bloque(f'<div class="veredicto no">✗ Incorrecto<small>{html_lib.escape(retro)}</small></div>')
+    filas = ""
+    for n, (texto, es_correcta, _) in enumerate(d["opciones"]):
+        marca = "✓" if es_correcta else "✗"
+        tuya = '<span class="tuya">TU RESPUESTA</span>' if n == decision else ""
+        filas += (f'<div class="op {"op-ok" if es_correcta else "op-no"}">'
+                  f'<span class="marca">{marca}</span><span>{html_lib.escape(texto)}{tuya}</span></div>')
+    bloque(f"<div>{filas}</div>")
+
+
 def pantalla_escena():
     i = st.session_state.actual
     d = DERECHOS[i]
     barra_superior()
-    st.markdown(f"## {d['icono']} {d['nombre']}")
+    st.markdown(f"## {i + 1}. {d['nombre']}")
     bloque(f'<div class="situacion">{d["escena"]}</div>')
 
     reveladas = st.session_state.pistas.setdefault(i, [])
-    st.markdown("### Toca los objetos de la escena para descubrir las 3 pistas")
-    ayuda = st.checkbox("💡 Mostrar ayuda (marca los objetos pendientes)", key=f"ayuda_{i}")
+    st.markdown("### Toca los objetos para descubrir las 3 pistas")
+    ayuda = st.checkbox("Mostrar ayuda (marca los objetos pendientes)", key=f"ayuda_{i}")
 
     toque = mostrar_escena(
-        clave=f"escena_{i}", modo="escena", archivo=f"escena_{i + 1}.png", alt=d["alt"],
-        hotspots=HOTSPOTS[i], encontrados=reveladas, ayuda=ayuda,
-        acento=d["acento"], luces=LUCES_ESCENA,
+        clave=f"escena_{i}", modo="escena", nombre=f"escena_{i + 1}", alt=d["alt"],
+        hotspots=HOTSPOTS[i], encontrados=reveladas, ayuda=ayuda, luces=LUCES_ESCENA,
     )
     # El componente avisa cuando se toca un objeto: se guarda la pista y se redibuja con su ✓
     if toque and st.session_state.get(f"ultimo_toque_{i}") != toque["t"]:
@@ -721,9 +811,9 @@ def pantalla_escena():
 
     st.markdown(f"**Pistas encontradas: {len(reveladas)} de 3**")
     for k in sorted(reveladas):
-        icono, titulo, texto = d["pistas"][k]
+        _icono, titulo, texto = d["pistas"][k]
         nombre = HOTSPOTS[i][k][0]
-        bloque(f'<div class="pista"><b>{icono} {titulo}</b> · <i>{nombre}</i><br>{texto}</div>')
+        bloque(f'<div class="pista"><span class="tag">PISTA {k + 1}</span><b>{titulo}</b> · <i>{nombre}</i><br>{texto}</div>')
 
     decision = st.session_state.decisiones.get(i)
     if decision is None:
@@ -733,13 +823,19 @@ def pantalla_escena():
         if st.button("Continuar →", type="primary", disabled=not todas, key=f"cont_{i}"):
             dialogo_decision(i)
     else:
-        texto_op, _, retro = d["opciones"][decision]
         st.markdown("### Tu decisión")
-        st.write(f"**{texto_op}**")
-        st.write(retro)
+        mostrar_resultado(d, decision)
         bloque(f'<div class="explicacion">{d["explicacion"]}</div>')
-        if st.button("Conoce el derecho →", type="primary", key=f"conoce_{i}"):
-            ir_a("conoce")
+        col1, col2 = st.columns(2)
+        with col1:
+            if not d["opciones"][decision][1]:
+                if st.button("Intentar otra vez", key=f"otra_{i}"):
+                    del st.session_state.decisiones[i]
+                    st.session_state.pop(f"radio_{i}", None)
+                    st.rerun()
+        with col2:
+            if st.button("Conoce el derecho →", type="primary", key=f"conoce_{i}"):
+                ir_a("conoce")
     pie_de_pagina()
 
 
@@ -751,8 +847,8 @@ def pantalla_conoce():
     mostrar_logo(i)
     bloque(
         f"""
-        <div class="card-derecho" style="background:{d['fondo']}; border-top:6px solid {d['acento']};">
-        <div class="card-titulo" style="color:{d['acento']};">{d['nombre']}</div>
+        <div class="carta" style="min-height:0; align-items:flex-start; text-align:left;">
+        <div class="titulo-carta">{d['nombre']}</div>
         <div class="resumen">{d['resumen']}</div>
         </div>
         """
@@ -762,9 +858,9 @@ def pantalla_conoce():
     st.markdown("### Material para profundizar")
     col1, col2 = st.columns(2)
     with col1:
-        st.link_button("📄 Material educativo (PDF)", d["pdf"])
+        st.link_button("Material educativo (PDF)", d["pdf"])
     with col2:
-        st.link_button("🖨️ Formato libro B/N (PDF)", d["pdf_bn"])
+        st.link_button("Formato libro B/N (PDF)", d["pdf_bn"])
 
     st.write("")
     if st.button("Continuar →", type="primary", key=f"seguir_{i}"):
@@ -781,24 +877,28 @@ def pantalla_final():
     barra_superior()
     st.balloons()
     bloque(
-        """
+        f"""
         <div class="hero">
         <div class="sello">¡MISIÓN CUMPLIDA!</div>
         <h1>Felicitaciones</h1>
+        <div class="adorno">✦ ✦ ✦</div>
         <p>Ahora eres un tatuador o tatuadora que comprende sus derechos. Ya sabes
         reconocerlos en el estudio, hablar de ellos y defenderlos junto a tu comunidad.</p>
+        <p><b>Decisiones acertadas: {aciertos()} de {TOTAL}</b></p>
         </div>
         """
     )
     col1, col2 = st.columns(2)
     with col1:
-        st.link_button("📖 Conoce más sobre la serie", URL_PROYECTO)
+        st.link_button("Conoce más sobre la serie", URL_PROYECTO)
     with col2:
-        if st.button("🔄 Jugar de nuevo", key="btn_reiniciar"):
+        if st.button("Jugar de nuevo", key="btn_reiniciar"):
             for clave, valor in ESTADO_INICIAL.items():
                 if clave in ("sonido_pref", "pantalla"):
                     continue
                 st.session_state[clave] = type(valor)() if isinstance(valor, (list, dict)) else valor
+            for i in range(TOTAL):
+                st.session_state.pop(f"radio_{i}", None)
             st.session_state.pantalla = "selector"
             st.rerun()
     if URL_APP:
@@ -823,21 +923,21 @@ HTML_JUEGO = r"""<!DOCTYPE html>
 <style>
   html, body { margin: 0; padding: 0; background: transparent; font-family: Arial, Helvetica, sans-serif; overflow: hidden; }
 
-  /* Marco blanco: da contraste aunque la página sea oscura */
+  /* Marco blanco grueso: contraste sobre cualquier fondo */
   #marco {
     position: relative; width: 100%; box-sizing: border-box; overflow: hidden; --u: 10px;
-    border: 4px solid #FFFFFF; border-radius: 18px; background: #14110F;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+    border: 5px solid #FFFFFF; border-radius: 14px; background: #F4F1EA;
+    box-shadow: 0 0 0 3px #000, 0 8px 0 3px #000;
   }
   #mundo { position: absolute; inset: 0; transform-origin: 50% 55%; animation: respiro 18s ease-in-out infinite; }
   #img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
   #arte { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
 
-  /* Props provisionales (emoji) cuando todavía no hay ilustración */
-  .prop { position: absolute; transform: translate(-50%, -50%); line-height: 1; pointer-events: none;
-          filter: drop-shadow(0 6px 6px rgba(0, 0, 0, .55)); animation: flota 3.4s ease-in-out infinite; }
-  .prop::before { content: ""; position: absolute; left: 50%; top: 50%; width: 130%; aspect-ratio: 1 / 1; transform: translate(-50%, -50%);
-                  border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .22), transparent 70%); z-index: -1; }
+  /* Objetos provisionales dibujados en tinta (se ven solo mientras no subas tu ilustración) */
+  .prop { position: absolute; transform: translate(-50%, -50%); pointer-events: none; aspect-ratio: 1 / 1; border-radius: 50%;
+          background: #FFFFFF; border: 5px solid #000; box-shadow: 4px 5px 0 #000; box-sizing: border-box;
+          animation: flota 3.4s ease-in-out infinite; }
+  .prop svg { position: absolute; left: 12%; top: 12%; width: 76%; height: 76%; display: block; }
 
   .luz { position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1 / 1; border-radius: 50%;
          mix-blend-mode: screen; pointer-events: none; opacity: .75; }
@@ -845,26 +945,28 @@ HTML_JUEGO = r"""<!DOCTYPE html>
   .luz.lampara { animation: pulso 4s ease-in-out infinite; }
 
   #vineta { position: absolute; inset: 0; pointer-events: none;
-            background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .5) 100%); }
+            background: radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, .35) 100%); }
   #particulas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
   .zona { position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1 / 1; border-radius: 50%;
           cursor: pointer; box-sizing: border-box; outline: none; transition: box-shadow .2s; }
-  .zona:hover, .zona:focus-visible { box-shadow: 0 0 0 3px rgba(255, 214, 10, .95), 0 0 20px rgba(255, 214, 10, .6); }
-  .zona.ayuda { border: 4px solid #FFD60A; background: rgba(255, 214, 10, .18); animation: latido 1.4s ease-in-out infinite; }
-  .zona.hallado { border: 5px solid #2E9E5B; background: rgba(46, 158, 91, .32); }
-  .zona.hallado::after { content: "\2713"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-                         color: #FFFFFF; font-weight: 900; font-size: clamp(18px, 4vw, 40px); text-shadow: 0 2px 4px rgba(0, 0, 0, .6); }
+  .zona:hover, .zona:focus-visible { box-shadow: 0 0 0 4px #FFF, 0 0 0 8px #000; }
+  .zona.ayuda { border: 5px dashed #000; box-shadow: 0 0 0 3px #FFF; animation: latido 1.4s ease-in-out infinite; }
+  .zona.hallado { border: 6px solid #000; box-shadow: 0 0 0 3px #FFF; background: rgba(255, 255, 255, .55); }
+  .zona.hallado::after { content: "\2713"; position: absolute; right: -6%; top: -6%; width: 36%; aspect-ratio: 1 / 1; border-radius: 50%;
+                         background: #000; color: #FFF; border: 3px solid #FFF; display: flex; align-items: center; justify-content: center;
+                         font-weight: 900; font-size: clamp(14px, 3vw, 30px); box-sizing: border-box; }
   .zona.nuevo { animation: pop .5s ease-out; }
-  .etiqueta { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; display: none;
-              background: #FFFFFF; color: #111; font-size: 14px; font-weight: 700; padding: 3px 9px; border-radius: 8px; white-space: nowrap; }
+  .etiqueta { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 8px; display: none;
+              background: #000; color: #FFF; font-size: 14px; font-weight: 700; padding: 3px 10px; border-radius: 6px;
+              border: 2px solid #FFF; white-space: nowrap; }
   .zona.hallado .etiqueta { display: block; }
-  .modo-calibracion .zona { border: 3px dashed #FFD60A; }
+  .modo-calibracion .zona { border: 3px dashed #000; box-shadow: 0 0 0 3px #FFF; }
   .modo-calibracion .zona .etiqueta { display: block; }
 
-  #aviso { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: #FFFFFF; color: #111;
-           padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 15px; opacity: 0; transition: opacity .25s;
-           pointer-events: none; max-width: 90%; text-align: center; }
+  #aviso { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: #FFF; color: #000;
+           padding: 8px 18px; border-radius: 999px; font-weight: 800; font-size: 15px; opacity: 0; transition: opacity .25s;
+           border: 3px solid #000; pointer-events: none; max-width: 90%; text-align: center; }
   #aviso.visible { opacity: 1; }
   #coord { position: absolute; left: 10px; top: 10px; display: none; background: #000; color: #FFF; font-size: 15px;
            font-weight: 700; padding: 4px 10px; border-radius: 8px; pointer-events: none; }
@@ -875,9 +977,9 @@ HTML_JUEGO = r"""<!DOCTYPE html>
   .gato { animation: cola 2.6s ease-in-out infinite; transform-origin: 0 0; }
 
   @keyframes respiro { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
-  @keyframes parpadeo { 0%, 18%, 22%, 25%, 53%, 57%, 100% { opacity: 1; } 20%, 24%, 55% { opacity: .35; } }
-  @keyframes pulso { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
-  @keyframes titila { 0%, 100% { opacity: .9; } 50% { opacity: .25; } }
+  @keyframes parpadeo { 0%, 18%, 22%, 25%, 53%, 57%, 100% { opacity: 1; } 20%, 24%, 55% { opacity: .3; } }
+  @keyframes pulso { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+  @keyframes titila { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
   @keyframes flota { 0%, 100% { transform: translate(-50%, -50%); } 50% { transform: translate(-50%, calc(-50% - 7px)); } }
   @keyframes cola { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(10deg); } }
   @keyframes latido { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.12); } }
@@ -951,87 +1053,120 @@ function tono(f1, f2, dur, tipo, vol, retraso) {
 function sonidoAcierto() { tono(660, 660, 0.14, "sine", 0.12, 0); tono(990, 990, 0.22, "sine", 0.12, 0.12); }
 function sonidoFallo() { tono(220, 160, 0.14, "triangle", 0.08, 0); }
 
-/* ---------- Arte provisional: fachada y escenas dibujadas con SVG ---------- */
+/* ---------- Iconos en tinta (blanco y negro, estilo flash de tatuaje) ---------- */
+const ICONOS = {
+  puerta: '<rect x="26" y="8" width="48" height="84" rx="4"/><rect x="34" y="18" width="14" height="28" rx="2"/><rect x="52" y="18" width="14" height="28" rx="2"/><rect x="34" y="54" width="32" height="30" rx="2"/><circle cx="65" cy="50" r="3.5" fill="#000"/>',
+  mochila: '<path d="M40 26 C40 8 60 8 60 26"/><rect x="22" y="26" width="56" height="64" rx="20"/><rect x="33" y="56" width="34" height="24" rx="6"/><path d="M33 66 H67"/><path d="M50 26 V40"/>',
+  cartel: '<rect x="22" y="14" width="56" height="78" rx="6"/><rect x="38" y="6" width="24" height="16" rx="4" fill="#000"/><path d="M32 42 H68 M32 56 H68 M32 70 H56"/>',
+  folleto: '<path d="M26 10 H66 L76 20 V90 H26 Z"/><path d="M66 10 V20 H76"/><path d="M34 38 H66 M34 52 H66 M34 66 H54"/>',
+  persona: '<circle cx="50" cy="28" r="15"/><path d="M22 92 C22 58 78 58 78 92 Z"/>',
+  nota: '<path d="M18 20 H82 V66 L66 82 H18 Z"/><path d="M66 82 V66 H82"/><path d="M28 38 H70 M28 52 H58"/><path d="M62 28 L72 28" stroke-width="0"/>',
+  sobre: '<rect x="12" y="26" width="76" height="50" rx="5"/><path d="M12 28 L50 58 L88 28"/>',
+  laptop: '<rect x="24" y="20" width="52" height="42" rx="4"/><path d="M10 72 H90 L82 82 H18 Z"/><path d="M34 34 H66 M34 46 H56"/>',
+  edificio: '<path d="M8 36 L50 10 L92 36 Z"/><rect x="18" y="42" width="10" height="34" fill="#000"/><rect x="38" y="42" width="10" height="34" fill="#000"/><rect x="58" y="42" width="10" height="34" fill="#000"/><rect x="76" y="42" width="8" height="34" fill="#000"/><rect x="8" y="76" width="84" height="12"/>',
+  megafono: '<path d="M16 40 L56 22 V78 L16 60 Z"/><rect x="22" y="60" width="14" height="22" rx="3"/><path d="M68 38 Q78 50 68 62"/><path d="M76 28 Q94 50 76 72"/>',
+  dialogo: '<path d="M12 14 H60 Q66 14 66 20 V42 Q66 48 60 48 H34 L22 58 V48 H18 Q12 48 12 42 Z"/><path d="M40 54 H82 Q88 54 88 60 V76 Q88 82 82 82 H78 V92 L66 82 H46 Q40 82 40 76 Z"/>',
+  microfono: '<rect x="36" y="8" width="28" height="48" rx="14"/><path d="M26 42 Q26 70 50 70 Q74 70 74 42"/><path d="M50 70 V88 M34 90 H66"/><path d="M36 26 H64 M36 36 H64"/>',
+  telefono: '<rect x="28" y="6" width="44" height="88" rx="9"/><rect x="34" y="18" width="32" height="54" rx="2"/><circle cx="50" cy="83" r="4" fill="#000"/><path d="M40 32 H60 M40 44 H60 M40 56 H52"/>',
+  reloj: '<circle cx="50" cy="50" r="38"/><path d="M50 50 V24 M50 50 L68 60" stroke-width="6"/><path d="M50 16 V22 M50 78 V84 M16 50 H22 M78 50 H84"/><circle cx="50" cy="50" r="4" fill="#000"/>',
+  mascarilla: '<path d="M14 34 Q50 18 86 34 V60 Q50 84 14 60 Z"/><path d="M14 40 Q4 48 14 56 M86 40 Q96 48 86 56"/><path d="M28 44 H72 M28 54 H72"/>',
+  cansado: '<circle cx="48" cy="52" r="36"/><path d="M28 42 L40 54 M40 42 L28 54 M56 42 L68 54 M68 42 L56 54"/><path d="M34 72 Q48 62 62 72"/><path d="M82 16 Q92 32 82 38 Q72 32 82 16 Z" fill="#000"/>',
+  burla: '<circle cx="50" cy="50" r="38"/><path d="M30 38 L44 42 M56 42 L70 38"/><circle cx="38" cy="50" r="3" fill="#000"/><circle cx="62" cy="50" r="3" fill="#000"/><path d="M30 64 Q52 80 72 58"/>',
+  dueno: '<circle cx="50" cy="26" r="14"/><path d="M22 92 C22 56 78 56 78 92 Z"/><path d="M50 56 L43 70 L50 88 L57 70 Z" fill="#000"/>',
+  corazon: '<path d="M50 90 C6 58 10 18 34 18 C44 18 50 26 50 34 C50 26 56 18 66 18 C90 18 94 58 50 90 Z"/><path d="M28 32 Q22 40 24 50"/>',
+  ancla: '<circle cx="50" cy="16" r="8"/><path d="M50 24 V84 M34 40 H66"/><path d="M16 60 Q20 86 50 86 Q80 86 84 60"/><path d="M16 60 L10 70 M16 60 L26 66 M84 60 L90 70 M84 60 L74 66"/>',
+  daga: '<path d="M50 4 L62 52 H38 Z"/><rect x="26" y="52" width="48" height="9" rx="3" fill="#000"/><rect x="45" y="61" width="10" height="22"/><circle cx="50" cy="90" r="6" fill="#000"/>',
+  estrella: '<polygon points="50,6 62,38 94,38 68,58 78,90 50,70 22,90 32,58 6,38 38,38"/>',
+  calavera: '<path d="M20 50 C20 20 80 20 80 50 C80 62 72 66 68 70 V86 H32 V70 C28 66 20 62 20 50 Z"/><circle cx="37" cy="50" r="8" fill="#000"/><circle cx="63" cy="50" r="8" fill="#000"/><path d="M50 58 L45 68 H55 Z" fill="#000"/><path d="M42 86 V74 M50 86 V74 M58 86 V74"/>',
+  rosa: '<circle cx="50" cy="38" r="26"/><path d="M50 18 C70 18 76 40 58 48 C44 54 34 42 44 32"/><path d="M50 64 V94"/><path d="M50 82 Q74 72 80 84 Q66 94 50 82 Z"/>'
+};
+function icono(nombre) {
+  return '<svg viewBox="0 0 100 100" fill="#FFF" stroke="#000" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">' + (ICONOS[nombre] || ICONOS.estrella) + '</svg>';
+}
+/* Icono anidado dentro del SVG grande */
+function iconoEn(nombre, x, y, t) {
+  return '<svg x="' + x + '" y="' + y + '" width="' + t + '" height="' + t + '" viewBox="0 0 100 100" fill="#FFF" stroke="#000" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">' + (ICONOS[nombre] || "") + '</svg>';
+}
+
+/* ---------- Arte provisional en blanco y negro: fachada e interior ---------- */
 function azar(semilla) { let s = semilla; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
+function estrella4(x, y, r) { return '<path class="estrella" d="M ' + x + ' ' + (y - r) + ' Q ' + x + ' ' + y + ' ' + (x + r) + ' ' + y + ' Q ' + x + ' ' + y + ' ' + x + ' ' + (y + r) + ' Q ' + x + ' ' + y + ' ' + (x - r) + ' ' + y + ' Q ' + x + ' ' + y + ' ' + x + ' ' + (y - r) + ' Z" fill="#000" style="animation-delay:' + ((x % 7) / 3).toFixed(2) + 's"/>'; }
+
+const DEFS = '<defs>' +
+  '<pattern id="ladrillo" width="80" height="40" patternUnits="userSpaceOnUse"><rect width="80" height="40" fill="#FFF"/><path d="M0 39H80M0 19H80M40 0V20M0 20V40M80 20V40" stroke="#222" stroke-width="3" fill="none"/></pattern>' +
+  '<pattern id="rayas" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="14" fill="#FFF"/><line x1="0" y1="0" x2="0" y2="14" stroke="#000" stroke-width="3"/></pattern>' +
+  '<pattern id="puntos" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#FFF"/><circle cx="4" cy="4" r="2.4" fill="#000"/><circle cx="12" cy="12" r="2.4" fill="#000"/></pattern>' +
+  '<pattern id="damero" width="120" height="120" patternUnits="userSpaceOnUse"><rect width="120" height="120" fill="#FFF"/><rect width="60" height="60" fill="#000"/><rect x="60" y="60" width="60" height="60" fill="#000"/></pattern>' +
+  '<pattern id="pared" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#F4F1EA"/><path d="M20 0V40" stroke="#CFC9BC" stroke-width="2"/></pattern>' +
+  '<linearGradient id="cono" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".30"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>' +
+  '</defs>';
 
 function arteExterior(neon) {
   const r = azar(7);
   let estrellas = "";
-  for (let n = 0; n < 55; n++) {
-    estrellas += '<circle class="estrella" cx="' + Math.round(r() * 1600) + '" cy="' + Math.round(r() * 380) + '" r="' + (1 + r() * 2.2).toFixed(1) +
-      '" fill="#FFF3D6" style="animation-delay:' + (r() * 3).toFixed(2) + 's"/>';
-  }
-  let edificios = "";
+  for (let n = 0; n < 16; n++) estrellas += estrella4(Math.round(40 + r() * 1520), Math.round(30 + r() * 170), 8 + Math.round(r() * 8));
+  let ciudad = "";
   for (let n = 0; n < 11; n++) {
-    const x = n * 150 - 20, h = 180 + Math.round(r() * 220);
-    edificios += '<rect x="' + x + '" y="' + (700 - h) + '" width="140" height="' + h + '" fill="#171428"/>';
-    for (let v = 0; v < 6; v++) if (r() > 0.55) {
-      edificios += '<rect x="' + (x + 16 + (v % 3) * 38) + '" y="' + (700 - h + 20 + Math.floor(v / 3) * 46) + '" width="18" height="26" fill="#FFD27A" opacity=".7"/>';
-    }
+    const x = n * 150 - 20, h = 140 + Math.round(r() * 160);
+    ciudad += '<rect x="' + x + '" y="' + (800 - h) + '" width="140" height="' + h + '" fill="url(#puntos)" stroke="#000" stroke-width="5"/>';
   }
-  const letras = (neon || "BAJO LA PIEL");
-  return '' +
-  '<defs>' +
-  '<linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090818"/><stop offset=".6" stop-color="#2A1238"/><stop offset="1" stop-color="#6A1D44"/></linearGradient>' +
-  '<linearGradient id="vidrio" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE0A8"/><stop offset="1" stop-color="#B9652E"/></linearGradient>' +
-  '<pattern id="ladrillo" width="64" height="32" patternUnits="userSpaceOnUse"><rect width="64" height="32" fill="#4A2620"/>' +
-  '<path d="M0 31H64M0 15H64M32 0V16M0 16V32M64 16V32" stroke="#2A1410" stroke-width="3" fill="none"/></pattern>' +
-  '<filter id="brillo" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
-  '<radialGradient id="halo"><stop offset="0" stop-color="#FFD27A" stop-opacity=".9"/><stop offset="1" stop-color="#FFD27A" stop-opacity="0"/></radialGradient>' +
-  '</defs>' +
-  '<rect width="1600" height="900" fill="url(#cielo)"/>' + estrellas +
-  '<circle cx="1360" cy="150" r="62" fill="#FFF3D6"/><circle cx="1388" cy="136" r="56" fill="#2A1238"/>' +
-  edificios +
-  '<rect x="330" y="250" width="940" height="560" fill="url(#ladrillo)"/>' +
-  '<rect x="310" y="232" width="980" height="34" rx="6" fill="#1C0F0C"/>' +
-  '<rect x="470" y="292" width="660" height="160" rx="18" fill="#14110F" stroke="#FFFFFF" stroke-width="6"/>' +
-  '<rect x="486" y="308" width="628" height="128" rx="10" fill="none" stroke="#FF3B6B" stroke-width="3" opacity=".8"/>' +
-  '<text class="neonparp" x="800" y="398" text-anchor="middle" font-family="\'Pirata One\',\'UnifrakturCook\',Georgia,serif" font-size="108" fill="#FFE3EC" stroke="#FF3B6B" stroke-width="2" filter="url(#brillo)" textLength="560" lengthAdjust="spacingAndGlyphs">' + letras + '</text>' +
-  '<g><rect x="390" y="490" width="330" height="230" rx="10" fill="#0E0A09" stroke="#FFFFFF" stroke-width="5"/><rect x="402" y="502" width="306" height="206" fill="url(#vidrio)"/>' +
-  '<text x="480" y="640" font-size="86" text-anchor="middle">❤️</text><text x="620" y="640" font-size="86" text-anchor="middle">⚓</text><text x="550" y="560" font-size="56" text-anchor="middle">⭐</text></g>' +
-  '<g><rect x="880" y="490" width="330" height="230" rx="10" fill="#0E0A09" stroke="#FFFFFF" stroke-width="5"/><rect x="892" y="502" width="306" height="206" fill="url(#vidrio)"/>' +
-  '<text x="970" y="640" font-size="86" text-anchor="middle">🗡️</text><text x="1110" y="640" font-size="86" text-anchor="middle">🌹</text><text x="1040" y="560" font-size="56" text-anchor="middle">💀</text></g>' +
-  '<rect x="745" y="500" width="150" height="300" rx="8" fill="#2B1A14" stroke="#FFFFFF" stroke-width="5"/><rect x="765" y="525" width="110" height="150" fill="url(#vidrio)" opacity=".85"/>' +
-  '<circle cx="870" cy="690" r="9" fill="#F5C26B"/><rect x="745" y="800" width="150" height="14" fill="#555"/>' +
-  '<g class="neonparp"><rect x="770" y="456" width="100" height="32" rx="8" fill="#0E0A09" stroke="#3DFF8A" stroke-width="3" filter="url(#brillo)"/>' +
-  '<text x="820" y="480" font-size="22" font-weight="900" text-anchor="middle" fill="#B6FFD2" font-family="Arial">ABIERTO</text></g>' +
-  '<rect y="810" width="1600" height="90" fill="#17151F"/><rect y="806" width="1600" height="10" fill="#2D2A3A"/>' +
-  '<ellipse cx="800" cy="850" rx="420" ry="26" fill="#FF3B6B" opacity=".14"/>' +
-  '<g class="farol"><circle cx="190" cy="430" r="210" fill="url(#halo)"/></g>' +
-  '<rect x="184" y="400" width="12" height="410" fill="#0E0A09"/><rect x="150" y="394" width="80" height="16" rx="8" fill="#0E0A09"/><circle cx="190" cy="384" r="16" fill="#FFE9B0"/>' +
-  '<g transform="translate(1440 800)"><ellipse cx="0" cy="-16" rx="34" ry="20" fill="#0A0A0F"/><circle cx="30" cy="-34" r="16" fill="#0A0A0F"/>' +
-  '<path d="M 22 -46 L 26 -62 L 34 -48 Z M 36 -48 L 42 -62 L 46 -44 Z" fill="#0A0A0F"/><circle cx="36" cy="-36" r="2.6" fill="#FFE9B0"/><circle cx="44" cy="-34" r="2.6" fill="#FFE9B0"/>' +
-  '<g class="gato"><path d="M -30 -20 C -70 -30, -70 -70, -48 -80" fill="none" stroke="#0A0A0F" stroke-width="9" stroke-linecap="round"/></g></g>';
+  return DEFS +
+  '<rect width="1600" height="900" fill="#F4F1EA"/>' + estrellas +
+  '<circle cx="1380" cy="130" r="64" fill="#FFF" stroke="#000" stroke-width="7"/><circle cx="1408" cy="114" r="56" fill="#F4F1EA"/>' +
+  ciudad +
+  /* edificio del local */
+  '<rect x="300" y="230" width="1000" height="570" fill="url(#ladrillo)" stroke="#000" stroke-width="9"/>' +
+  '<rect x="276" y="196" width="1048" height="44" fill="#000"/>' +
+  /* letrero */
+  '<rect x="440" y="266" width="720" height="180" rx="22" fill="#000" stroke="#000" stroke-width="6"/>' +
+  '<rect x="458" y="284" width="684" height="144" rx="12" fill="none" stroke="#FFF" stroke-width="3" stroke-dasharray="14 10"/>' +
+  '<text class="neonparp" x="800" y="394" text-anchor="middle" font-family="\'Pirata One\',\'UnifrakturCook\',Georgia,serif" font-size="118" fill="#FFF" textLength="600" lengthAdjust="spacingAndGlyphs">' + (neon || "BAJO LA PIEL") + '</text>' +
+  /* vitrinas con flash */
+  '<rect x="350" y="486" width="350" height="240" rx="10" fill="url(#rayas)" stroke="#000" stroke-width="9"/><rect x="366" y="502" width="318" height="208" fill="#FFF" stroke="#000" stroke-width="4"/>' +
+  iconoEn("corazon", 380, 540, 120) + iconoEn("ancla", 540, 540, 120) + iconoEn("estrella", 460, 506, 70) +
+  '<rect x="900" y="486" width="350" height="240" rx="10" fill="url(#rayas)" stroke="#000" stroke-width="9"/><rect x="916" y="502" width="318" height="208" fill="#FFF" stroke="#000" stroke-width="4"/>' +
+  iconoEn("daga", 930, 540, 120) + iconoEn("rosa", 1090, 540, 120) + iconoEn("calavera", 1010, 506, 70) +
+  /* puerta */
+  '<rect x="740" y="480" width="160" height="322" rx="8" fill="#000"/><rect x="760" y="504" width="120" height="170" fill="#FFF"/><path d="M760 540 H880 M760 604 H880" stroke="#000" stroke-width="4"/>' +
+  '<circle cx="866" cy="716" r="9" fill="#FFF"/>' +
+  '<g class="neonparp"><rect x="766" y="448" width="108" height="34" rx="8" fill="#FFF" stroke="#000" stroke-width="5"/><text x="820" y="473" font-size="21" font-weight="900" text-anchor="middle" fill="#000" font-family="Arial">ABIERTO</text></g>' +
+  /* calle */
+  '<rect y="800" width="1600" height="100" fill="url(#rayas)"/><rect y="796" width="1600" height="12" fill="#000"/>' +
+  /* farol */
+  '<rect x="156" y="380" width="14" height="420" fill="#000"/><rect x="124" y="372" width="78" height="16" rx="8" fill="#000"/><circle cx="163" cy="352" r="22" fill="#FFF" stroke="#000" stroke-width="7"/>' +
+  '<g class="farol"><path d="M163 374 L100 600 H226 Z" fill="url(#cono)"/></g>' +
+  /* gato */
+  '<g transform="translate(1450 800)"><ellipse cx="0" cy="-18" rx="38" ry="22" fill="#000"/><circle cx="34" cy="-38" r="18" fill="#000"/>' +
+  '<path d="M24 -50 L28 -68 L38 -52 Z M40 -52 L46 -68 L50 -48 Z" fill="#000"/><circle cx="39" cy="-40" r="3.4" fill="#FFF"/><circle cx="49" cy="-38" r="3.4" fill="#FFF"/>' +
+  '<g class="gato"><path d="M -34 -22 C -76 -32 -76 -76 -52 -86" fill="none" stroke="#000" stroke-width="10" stroke-linecap="round"/></g></g>';
 }
 
-function arteInterior(acento) {
-  const ac = acento || "#7A1F2B";
-  let marcos = "", iconos = ["❤️", "⚓", "🗡️", "🌹", "🦋", "💀"];
-  for (let n = 0; n < 6; n++) {
-    const x = 90 + n * 118, y = 120 + (n % 2) * 14;
-    marcos += '<rect x="' + x + '" y="' + y + '" width="96" height="120" rx="6" fill="#F5EFE8" stroke="#0E0A09" stroke-width="5"/>' +
-              '<text x="' + (x + 48) + '" y="' + (y + 78) + '" font-size="52" text-anchor="middle">' + iconos[n] + '</text>';
-  }
-  return '' +
-  '<defs>' +
-  '<linearGradient id="pared" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A1F1B"/><stop offset="1" stop-color="#3B2A24"/></linearGradient>' +
-  '<pattern id="baldosa" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="#1B1614"/><rect width="50" height="50" fill="#2A2320"/><rect x="50" y="50" width="50" height="50" fill="#2A2320"/></pattern>' +
-  '<radialGradient id="cono" cx=".5" cy="0" r="1"><stop offset="0" stop-color="#FFE0A8" stop-opacity=".85"/><stop offset="1" stop-color="#FFE0A8" stop-opacity="0"/></radialGradient>' +
-  '<linearGradient id="noche" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B0A1E"/><stop offset="1" stop-color="#4B1A3A"/></linearGradient>' +
-  '</defs>' +
+function arteInterior() {
+  const marcos = ["corazon", "ancla", "daga", "rosa", "estrella", "calavera"];
+  let paredes = "";
+  marcos.forEach(function (n, k) {
+    const x = 80 + k * 128, y = 100 + (k % 2) * 16;
+    paredes += '<rect x="' + x + '" y="' + y + '" width="108" height="132" rx="6" fill="#FFF" stroke="#000" stroke-width="7"/>' + iconoEn(n, x + 10, y + 18, 88);
+  });
+  return DEFS +
   '<rect width="1600" height="900" fill="url(#pared)"/>' +
-  '<rect y="560" width="1600" height="26" fill="' + ac + '"/>' +
-  '<rect y="586" width="1600" height="314" fill="url(#baldosa)"/>' +
-  marcos +
-  '<rect x="960" y="110" width="360" height="270" rx="10" fill="#0E0A09" stroke="#FFFFFF" stroke-width="6"/><rect x="974" y="124" width="332" height="242" fill="url(#noche)"/>' +
-  '<line x1="1140" y1="124" x2="1140" y2="366" stroke="#0E0A09" stroke-width="6"/><line x1="974" y1="245" x2="1306" y2="245" stroke="#0E0A09" stroke-width="6"/>' +
-  '<circle class="estrella" cx="1040" cy="180" r="3" fill="#FFF3D6"/><circle class="estrella" cx="1230" cy="210" r="2.6" fill="#FFF3D6" style="animation-delay:1s"/><circle class="estrella" cx="1190" cy="160" r="2.2" fill="#FFF3D6" style="animation-delay:2s"/>' +
-  '<line x1="800" y1="0" x2="800" y2="96" stroke="#0E0A09" stroke-width="6"/><path d="M 730 150 Q 800 70 870 150 Z" fill="#0E0A09" stroke="#FFFFFF" stroke-width="3"/>' +
-  '<g class="farol"><path d="M 740 150 L 480 640 L 1120 640 L 860 150 Z" fill="url(#cono)"/></g>' +
-  '<g transform="translate(980 600)"><path d="M -140 60 L -110 -40 L 110 -40 L 190 -90 L 230 -60 L 150 40 L 130 60 Z" fill="#7A1F2B" stroke="#0E0A09" stroke-width="6"/>' +
-  '<rect x="-20" y="60" width="40" height="110" fill="#2B2320" stroke="#0E0A09" stroke-width="5"/><rect x="-110" y="168" width="220" height="22" rx="10" fill="#0E0A09"/></g>' +
-  '<g transform="translate(190 620)"><rect x="-120" y="0" width="300" height="24" rx="6" fill="#0E0A09" stroke="#FFFFFF" stroke-width="3"/><rect x="-100" y="24" width="14" height="150" fill="#0E0A09"/><rect x="150" y="24" width="14" height="150" fill="#0E0A09"/></g>' +
-  '<ellipse cx="800" cy="835" rx="620" ry="34" fill="#000" opacity=".25"/>';
+  paredes +
+  /* ventana con persiana */
+  '<rect x="960" y="96" width="360" height="280" rx="8" fill="#FFF" stroke="#000" stroke-width="9"/>' +
+  '<g stroke="#000" stroke-width="7">' + [128, 160, 192, 224, 256, 288, 320, 352].map(function (y) { return '<line x1="974" y1="' + y + '" x2="1306" y2="' + y + '"/>'; }).join("") + '</g>' +
+  '<path class="estrella" d="M1180 150 l8 16 l16 8 l-16 8 l-8 16 l-8 -16 l-16 -8 l16 -8 Z" fill="#000"/>' +
+  /* zócalo y piso en damero */
+  '<rect y="566" width="1600" height="26" fill="#000"/>' +
+  '<rect y="592" width="1600" height="308" fill="url(#damero)"/><rect y="592" width="1600" height="8" fill="#000"/>' +
+  /* lámpara colgante y su luz */
+  '<line x1="800" y1="0" x2="800" y2="92" stroke="#000" stroke-width="7"/><path d="M724 152 Q800 64 876 152 Z" fill="#000"/>' +
+  '<g class="farol"><path d="M730 154 L470 592 L1130 592 L870 154 Z" fill="url(#cono)"/></g>' +
+  /* sillón de tatuar */
+  '<g transform="translate(980 600)"><path d="M -150 62 L -116 -42 L 112 -42 L 194 -94 L 236 -64 L 154 42 L 132 62 Z" fill="#000"/>' +
+  '<rect x="-22" y="62" width="44" height="106" fill="#000"/><rect x="-118" y="166" width="236" height="24" rx="11" fill="#000"/></g>' +
+  /* mesa de trabajo */
+  '<g transform="translate(190 620)"><rect x="-130" y="0" width="320" height="26" rx="6" fill="#000"/><rect x="-108" y="26" width="16" height="152" fill="#000"/><rect x="154" y="26" width="16" height="152" fill="#000"/>' +
+  '<rect x="-60" y="-30" width="22" height="30" rx="4" fill="#FFF" stroke="#000" stroke-width="5"/><rect x="-20" y="-40" width="22" height="40" rx="4" fill="#FFF" stroke="#000" stroke-width="5"/></g>';
 }
 
 /* ---------- Dibujo de la escena ---------- */
@@ -1065,9 +1200,8 @@ function dibujarProps(hotspots, hayImagen) {
   (hotspots || []).forEach(function (h, n) {
     const p = document.createElement("div");
     p.className = "prop";
-    p.textContent = h.emoji || "❓";
-    p.style.left = h.x + "%"; p.style.top = h.y + "%";
-    p.style.fontSize = "calc(var(--u) * " + (h.r * 1.7).toFixed(2) + ")";
+    p.innerHTML = icono(h.icono);
+    p.style.left = h.x + "%"; p.style.top = h.y + "%"; p.style.width = (2 * h.r) + "%";
     p.style.animationDelay = (n * 0.5) + "s";
     capaProps.appendChild(p);
   });
@@ -1108,10 +1242,10 @@ function dibujar() {
     img.style.display = "block"; arte.style.display = "none";
   } else {
     img.style.display = "none"; arte.style.display = "block";
-    const firma = a.modo + "|" + (a.neon || "") + "|" + (a.acento || "");
+    const firma = a.modo + "|" + (a.neon || "");
     if (firma !== firmaArte) {
       firmaArte = firma;
-      arte.innerHTML = a.modo === "exterior" ? arteExterior(a.neon) : arteInterior(a.acento);
+      arte.innerHTML = a.modo === "exterior" ? arteExterior(a.neon) : arteInterior();
     }
   }
   dibujarProps(a.hotspots, hayImagen);
@@ -1154,17 +1288,17 @@ mundo.addEventListener("click", function (ev) {
   else { sonidoFallo(); mostrarAviso("Ahí no hay nada. Sigue buscando."); }
 });
 
-/* ---------- Partículas flotantes (polvo / humo) ---------- */
+/* ---------- Partículas flotantes (motas de tinta / polvo) ---------- */
 let particulas = [];
 function nuevaParticula(inicio) {
   return { x: Math.random() * lienzo.width, y: inicio ? Math.random() * lienzo.height : lienzo.height + 10,
-           r: 1 + Math.random() * 2.6, vy: 0.15 + Math.random() * 0.45, vx: (Math.random() - 0.5) * 0.25,
-           a: 0.15 + Math.random() * 0.35 };
+           r: 1 + Math.random() * 2.2, vy: 0.15 + Math.random() * 0.4, vx: (Math.random() - 0.5) * 0.25,
+           a: 0.2 + Math.random() * 0.3 };
 }
 function ajustarLienzo() {
   lienzo.width = marco.clientWidth; lienzo.height = marco.clientHeight;
   marco.style.setProperty("--u", (marco.clientWidth / 100) + "px");
-  particulas = Array.from({ length: 30 }, function () { return nuevaParticula(true); });
+  particulas = Array.from({ length: 26 }, function () { return nuevaParticula(true); });
 }
 function bucle() {
   pincel.clearRect(0, 0, lienzo.width, lienzo.height);
@@ -1172,7 +1306,7 @@ function bucle() {
     p.y -= p.vy; p.x += p.vx + Math.sin(p.y / 40) * 0.15;
     if (p.y < -10) Object.assign(p, nuevaParticula(false));
     pincel.beginPath();
-    pincel.fillStyle = "rgba(255,226,170," + p.a + ")";
+    pincel.fillStyle = "rgba(0,0,0," + p.a + ")";
     pincel.arc(p.x, p.y, p.r, 0, 6.2832);
     pincel.fill();
   });
@@ -1180,7 +1314,7 @@ function bucle() {
 }
 
 function ajustar() {
-  enviar("streamlit:setFrameHeight", { height: Math.ceil(marco.getBoundingClientRect().height) + 8 });
+  enviar("streamlit:setFrameHeight", { height: Math.ceil(marco.getBoundingClientRect().height) + 16 });
 }
 new ResizeObserver(function () { ajustarLienzo(); ajustar(); }).observe(marco);
 
@@ -1207,7 +1341,7 @@ HTML_PROGRESO = r"""<!DOCTYPE html>
 <style>
   html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; font-family: Arial, Helvetica, sans-serif; }
   svg { width: 100%; height: auto; display: block; }
-  .txt { font-weight: 800; fill: #2B1B12; }
+  .txt { font-weight: 800; fill: #000; letter-spacing: .04em; }
 </style>
 </head>
 <body>
@@ -1218,7 +1352,7 @@ HTML_PROGRESO = r"""<!DOCTYPE html>
       <stop offset="1" stop-color="#E7BC98"/>
     </linearGradient>
     <linearGradient id="cobre" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#8A4B1F"/><stop offset=".5" stop-color="#D98B49"/><stop offset="1" stop-color="#8A4B1F"/>
+      <stop offset="0" stop-color="#111"/><stop offset=".5" stop-color="#5A5A5A"/><stop offset="1" stop-color="#111"/>
     </linearGradient>
     <linearGradient id="plata" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#8E959B"/><stop offset=".5" stop-color="#F1F3F4"/><stop offset="1" stop-color="#8E959B"/>
@@ -1229,16 +1363,17 @@ HTML_PROGRESO = r"""<!DOCTYPE html>
   </defs>
 
   <!-- Piel: fondo claro, así se ve sobre cualquier tema (claro u oscuro) -->
-  <rect x="2" y="2" width="796" height="266" rx="22" fill="url(#piel)" stroke="#FFFFFF" stroke-width="4"/>
-  <text id="titulo" class="txt" x="24" y="34" font-size="20">Progreso</text>
-  <text id="etapa" class="txt" x="776" y="34" font-size="18" text-anchor="end" fill="#7A1F2B" style="fill:#7A1F2B">0%</text>
+  <rect x="3" y="3" width="794" height="264" rx="22" fill="#FFFFFF" stroke="#000" stroke-width="5"/>
+  <rect x="14" y="14" width="772" height="242" rx="14" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="10 8"/>
+  <text id="titulo" class="txt" x="32" y="46" font-size="21">Progreso</text>
+  <text id="etapa" class="txt" x="768" y="46" font-size="18" text-anchor="end" fill="#000" style="fill:#000">0%</text>
 
   <!-- 1) Stencil: el papel de transferencia (morado), ya impreso sobre la piel -->
-  <path id="stencilAncho" fill="none" stroke="#7B5EA7" stroke-opacity=".28" stroke-width="16" stroke-linecap="round"/>
-  <path id="stencil" fill="none" stroke="#6B46A8" stroke-width="3.5" stroke-dasharray="2 9" stroke-linecap="round"/>
+  <path id="stencilAncho" fill="none" stroke="#BDBDBD" stroke-opacity=".7" stroke-width="18" stroke-linecap="round"/>
+  <path id="stencil" fill="none" stroke="#555" stroke-width="3.5" stroke-dasharray="2 9" stroke-linecap="round"/>
 
   <!-- 2) Piel irritada y 3) Tinta: se dibujan detrás de la máquina -->
-  <path id="rojo" fill="none" stroke="#C0504D" stroke-opacity=".38" stroke-width="15" stroke-linecap="round"/>
+  <path id="rojo" fill="none" stroke="#888" stroke-opacity=".35" stroke-width="15" stroke-linecap="round"/>
   <path id="tinta" fill="none" stroke="#111111" stroke-width="7" stroke-linecap="round"/>
 
   <g id="marcas"></g>
@@ -1250,12 +1385,12 @@ HTML_PROGRESO = r"""<!DOCTYPE html>
       <g transform="rotate(-14)">
         <line x1="0" y1="0" x2="0" y2="-16" stroke="#555" stroke-width="2.4"/>
         <path d="M -5 -16 L 5 -16 L 8 -50 L -8 -50 Z" fill="url(#plata)" stroke="#222" stroke-width="2"/>
-        <rect x="-10" y="-60" width="20" height="12" rx="3" fill="#2B2B2B" stroke="#111" stroke-width="2"/>
+        <rect x="-10" y="-60" width="20" height="12" rx="3" fill="#000" stroke="#111" stroke-width="2"/>
         <rect x="-20" y="-94" width="12" height="36" rx="3" fill="url(#cobre)" stroke="#222" stroke-width="2"/>
         <rect x="8" y="-94" width="12" height="36" rx="3" fill="url(#cobre)" stroke="#222" stroke-width="2"/>
-        <rect x="-26" y="-100" width="52" height="9" rx="3" fill="#B3261E" stroke="#222" stroke-width="2"/>
-        <rect x="-4" y="-120" width="8" height="22" fill="#2B2B2B"/>
-        <circle cx="0" cy="-122" r="5" fill="#B3261E" stroke="#222" stroke-width="2"/>
+        <rect x="-26" y="-100" width="52" height="9" rx="3" fill="#000" stroke="#222" stroke-width="2"/>
+        <rect x="-4" y="-120" width="8" height="22" fill="#000"/>
+        <circle cx="0" cy="-122" r="5" fill="#000" stroke="#222" stroke-width="2"/>
         <path d="M 0 -126 C 6 -150, 50 -140, 75 -170" fill="none" stroke="#222" stroke-width="4" stroke-linecap="round"/>
       </g>
     </g>
@@ -1517,11 +1652,11 @@ def preparar_componentes():
     paquetes = {"juego": HTML_JUEGO, "progreso": HTML_PROGRESO, "logo": HTML_LOGO}
     huella = hashlib.md5("".join(paquetes.values()).encode("utf-8")).hexdigest()[:10]
     raiz = os.path.join(tempfile.gettempdir(), f"bajo_la_piel_{huella}")
-    for nombre, html in paquetes.items():
+    for nombre, contenido in paquetes.items():
         carpeta = os.path.join(raiz, nombre)
         os.makedirs(carpeta, exist_ok=True)
         with open(os.path.join(carpeta, "index.html"), "w", encoding="utf-8") as f:
-            f.write(html)
+            f.write(contenido)
     if os.path.isdir(CARPETA_IMG):
         shutil.copytree(CARPETA_IMG, os.path.join(raiz, "juego", "imagenes"), dirs_exist_ok=True)
     return raiz
