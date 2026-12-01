@@ -4,7 +4,20 @@
 # Basado en la serie "Derechos. Son tuyos. Defiéndelos."
 # de Espacios Abiertos y el Centro de Periodismo Investigativo
 # ==================================================
+# ==================================================
+# BAJO LA PIEL
+# Juego educativo sobre derechos para tatuadores
+# Basado en la serie "Derechos. Son tuyos. Defiéndelos."
+# de Espacios Abiertos y el Centro de Periodismo Investigativo
+#
+# TODO EL JUEGO VIVE EN ESTE ÚNICO ARCHIVO (app.py).
+# Opcional: una carpeta "imagenes" al lado de app.py para tus ilustraciones.
+# ==================================================
+import hashlib
 import os
+import shutil
+import tempfile
+
 import streamlit as st
 import streamlit.components.v1 as components
 from PIL import Image
@@ -24,17 +37,10 @@ URL_APP = ""  # Pega aquí el enlace de tu app cuando ya lo tengas
 TOTAL = 7
 MODO_CALIBRACION = False  # Pon True para ver x, y al tocar tus ilustraciones y ubicar los objetos
 
-# Carpetas del proyecto (todo vive junto en el repositorio)
+# Tus ilustraciones (opcional) van en la carpeta "imagenes", junto a app.py:
+#   exterior_shop.png, escena_1.png ... escena_7.png, logo_1.png ... logo_7.png
 BASE = os.path.dirname(os.path.abspath(__file__))
-CARPETA_IMG = os.path.join(BASE, "componente_juego", "imagenes")  # aquí van tus ilustraciones
-
-# Componentes animados (cada uno es una carpeta con un index.html)
-escena_componente = components.declare_component(
-    "escena_interactiva", path=os.path.join(BASE, "componente_juego"))
-progreso_componente = components.declare_component(
-    "progreso_stencil", path=os.path.join(BASE, "componente_progreso"))
-logo_componente = components.declare_component(
-    "logo_tatuaje", path=os.path.join(BASE, "componente_logo"))
+CARPETA_IMG = os.path.join(BASE, "imagenes")
 
 # --------------------------------------------------
 # 2. Contenido (separado del diseño)
@@ -517,7 +523,7 @@ def bloque(html):
 
 
 def ruta_imagen(archivo):
-    """Ruta de una ilustración si existe en componente_juego/imagenes/; si no, None."""
+    """Ruta de una ilustración si existe en la carpeta imagenes/; si no, None."""
     ruta = os.path.join(CARPETA_IMG, archivo)
     return ruta if os.path.exists(ruta) else None
 
@@ -799,6 +805,732 @@ def pantalla_final():
         st.caption("Comparte el juego copiando este enlace:")
         st.code(URL_APP, language=None)
     pie_de_pagina()
+
+
+# --------------------------------------------------
+# 6b. Componentes animados (HTML + JavaScript incluidos aquí mismo)
+# Al arrancar, la app los guarda en una carpeta temporal y Streamlit los carga desde ahí.
+# No necesitas crear ningún archivo ni carpeta aparte.
+# --------------------------------------------------
+HTML_JUEGO = r"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escena interactiva</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; font-family: Arial, Helvetica, sans-serif; overflow: hidden; }
+
+  /* Marco blanco: da contraste aunque la página sea oscura */
+  #marco {
+    position: relative; width: 100%; box-sizing: border-box; overflow: hidden; --u: 10px;
+    border: 4px solid #FFFFFF; border-radius: 18px; background: #14110F;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  }
+  #mundo { position: absolute; inset: 0; transform-origin: 50% 55%; animation: respiro 18s ease-in-out infinite; }
+  #img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+  #arte { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+
+  /* Props provisionales (emoji) cuando todavía no hay ilustración */
+  .prop { position: absolute; transform: translate(-50%, -50%); line-height: 1; pointer-events: none;
+          filter: drop-shadow(0 6px 6px rgba(0, 0, 0, .55)); animation: flota 3.4s ease-in-out infinite; }
+  .prop::before { content: ""; position: absolute; left: 50%; top: 50%; width: 130%; aspect-ratio: 1 / 1; transform: translate(-50%, -50%);
+                  border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .22), transparent 70%); z-index: -1; }
+
+  .luz { position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1 / 1; border-radius: 50%;
+         mix-blend-mode: screen; pointer-events: none; opacity: .75; }
+  .luz.neon { animation: parpadeo 5s infinite; }
+  .luz.lampara { animation: pulso 4s ease-in-out infinite; }
+
+  #vineta { position: absolute; inset: 0; pointer-events: none;
+            background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .5) 100%); }
+  #particulas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  .zona { position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1 / 1; border-radius: 50%;
+          cursor: pointer; box-sizing: border-box; outline: none; transition: box-shadow .2s; }
+  .zona:hover, .zona:focus-visible { box-shadow: 0 0 0 3px rgba(255, 214, 10, .95), 0 0 20px rgba(255, 214, 10, .6); }
+  .zona.ayuda { border: 4px solid #FFD60A; background: rgba(255, 214, 10, .18); animation: latido 1.4s ease-in-out infinite; }
+  .zona.hallado { border: 5px solid #2E9E5B; background: rgba(46, 158, 91, .32); }
+  .zona.hallado::after { content: "\2713"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                         color: #FFFFFF; font-weight: 900; font-size: clamp(18px, 4vw, 40px); text-shadow: 0 2px 4px rgba(0, 0, 0, .6); }
+  .zona.nuevo { animation: pop .5s ease-out; }
+  .etiqueta { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; display: none;
+              background: #FFFFFF; color: #111; font-size: 14px; font-weight: 700; padding: 3px 9px; border-radius: 8px; white-space: nowrap; }
+  .zona.hallado .etiqueta { display: block; }
+  .modo-calibracion .zona { border: 3px dashed #FFD60A; }
+  .modo-calibracion .zona .etiqueta { display: block; }
+
+  #aviso { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: #FFFFFF; color: #111;
+           padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 15px; opacity: 0; transition: opacity .25s;
+           pointer-events: none; max-width: 90%; text-align: center; }
+  #aviso.visible { opacity: 1; }
+  #coord { position: absolute; left: 10px; top: 10px; display: none; background: #000; color: #FFF; font-size: 15px;
+           font-weight: 700; padding: 4px 10px; border-radius: 8px; pointer-events: none; }
+
+  .estrella { animation: titila 3s ease-in-out infinite; }
+  .neonparp { animation: parpadeo 6s infinite; }
+  .farol { animation: pulso 3.5s ease-in-out infinite; }
+  .gato { animation: cola 2.6s ease-in-out infinite; transform-origin: 0 0; }
+
+  @keyframes respiro { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+  @keyframes parpadeo { 0%, 18%, 22%, 25%, 53%, 57%, 100% { opacity: 1; } 20%, 24%, 55% { opacity: .35; } }
+  @keyframes pulso { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+  @keyframes titila { 0%, 100% { opacity: .9; } 50% { opacity: .25; } }
+  @keyframes flota { 0%, 100% { transform: translate(-50%, -50%); } 50% { transform: translate(-50%, calc(-50% - 7px)); } }
+  @keyframes cola { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(10deg); } }
+  @keyframes latido { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.12); } }
+  @keyframes pop { 0% { transform: translate(-50%, -50%) scale(.4); } 70% { transform: translate(-50%, -50%) scale(1.25); } 100% { transform: translate(-50%, -50%) scale(1); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    #mundo, .luz, .neonparp, .estrella, .farol, .gato, .prop, .zona.ayuda, .zona.nuevo { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="marco" role="img">
+  <div id="mundo">
+    <img id="img" alt="">
+    <svg id="arte" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+    <div id="capaProps"></div>
+    <div id="capaLuces"></div>
+    <div id="capaZonas"></div>
+  </div>
+  <canvas id="particulas"></canvas>
+  <div id="vineta"></div>
+  <div id="coord"></div>
+  <div id="aviso" role="status" aria-live="polite"></div>
+</div>
+
+<script>
+/* ---------- Comunicación con Streamlit (sin librerías ni compilación) ---------- */
+function enviar(tipo, datos) {
+  window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: tipo }, datos), "*");
+}
+
+const marco = document.getElementById("marco");
+const mundo = document.getElementById("mundo");
+const img = document.getElementById("img");
+const arte = document.getElementById("arte");
+const capaProps = document.getElementById("capaProps");
+const capaLuces = document.getElementById("capaLuces");
+const capaZonas = document.getElementById("capaZonas");
+const aviso = document.getElementById("aviso");
+const coord = document.getElementById("coord");
+const lienzo = document.getElementById("particulas");
+const pincel = lienzo.getContext("2d");
+const reducir = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let args = null, ultimaImagen = null, firmaArte = "", firmaLuces = "", firmaProps = "";
+let hallados = new Set(), primera = true, temporizadorAviso = null;
+
+/* ---------- Sonido (Web Audio: se genera sin archivos) ---------- */
+let ctx = null;
+function audio() {
+  if (!args || !args.sonido) return null;
+  try {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") ctx.resume().catch(function () {});
+    return ctx;
+  } catch (e) { return null; }
+}
+function tono(f1, f2, dur, tipo, vol, retraso) {
+  const c = audio(); if (!c) return;
+  const t0 = c.currentTime + (retraso || 0);
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = tipo;
+  o.frequency.setValueAtTime(f1, t0);
+  o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(c.destination);
+  o.start(t0); o.stop(t0 + dur + 0.03);
+}
+function sonidoAcierto() { tono(660, 660, 0.14, "sine", 0.12, 0); tono(990, 990, 0.22, "sine", 0.12, 0.12); }
+function sonidoFallo() { tono(220, 160, 0.14, "triangle", 0.08, 0); }
+
+/* ---------- Arte provisional: fachada y escenas dibujadas con SVG ---------- */
+function azar(semilla) { let s = semilla; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
+
+function arteExterior(neon) {
+  const r = azar(7);
+  let estrellas = "";
+  for (let n = 0; n < 55; n++) {
+    estrellas += '<circle class="estrella" cx="' + Math.round(r() * 1600) + '" cy="' + Math.round(r() * 380) + '" r="' + (1 + r() * 2.2).toFixed(1) +
+      '" fill="#FFF3D6" style="animation-delay:' + (r() * 3).toFixed(2) + 's"/>';
+  }
+  let edificios = "";
+  for (let n = 0; n < 11; n++) {
+    const x = n * 150 - 20, h = 180 + Math.round(r() * 220);
+    edificios += '<rect x="' + x + '" y="' + (700 - h) + '" width="140" height="' + h + '" fill="#171428"/>';
+    for (let v = 0; v < 6; v++) if (r() > 0.55) {
+      edificios += '<rect x="' + (x + 16 + (v % 3) * 38) + '" y="' + (700 - h + 20 + Math.floor(v / 3) * 46) + '" width="18" height="26" fill="#FFD27A" opacity=".7"/>';
+    }
+  }
+  const letras = (neon || "BAJO LA PIEL");
+  return '' +
+  '<defs>' +
+  '<linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#090818"/><stop offset=".6" stop-color="#2A1238"/><stop offset="1" stop-color="#6A1D44"/></linearGradient>' +
+  '<linearGradient id="vidrio" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE0A8"/><stop offset="1" stop-color="#B9652E"/></linearGradient>' +
+  '<pattern id="ladrillo" width="64" height="32" patternUnits="userSpaceOnUse"><rect width="64" height="32" fill="#4A2620"/>' +
+  '<path d="M0 31H64M0 15H64M32 0V16M0 16V32M64 16V32" stroke="#2A1410" stroke-width="3" fill="none"/></pattern>' +
+  '<filter id="brillo" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+  '<radialGradient id="halo"><stop offset="0" stop-color="#FFD27A" stop-opacity=".9"/><stop offset="1" stop-color="#FFD27A" stop-opacity="0"/></radialGradient>' +
+  '</defs>' +
+  '<rect width="1600" height="900" fill="url(#cielo)"/>' + estrellas +
+  '<circle cx="1360" cy="150" r="62" fill="#FFF3D6"/><circle cx="1388" cy="136" r="56" fill="#2A1238"/>' +
+  edificios +
+  '<rect x="330" y="250" width="940" height="560" fill="url(#ladrillo)"/>' +
+  '<rect x="310" y="232" width="980" height="34" rx="6" fill="#1C0F0C"/>' +
+  '<rect x="470" y="292" width="660" height="160" rx="18" fill="#14110F" stroke="#FFFFFF" stroke-width="6"/>' +
+  '<rect x="486" y="308" width="628" height="128" rx="10" fill="none" stroke="#FF3B6B" stroke-width="3" opacity=".8"/>' +
+  '<text class="neonparp" x="800" y="398" text-anchor="middle" font-family="\'Pirata One\',\'UnifrakturCook\',Georgia,serif" font-size="108" fill="#FFE3EC" stroke="#FF3B6B" stroke-width="2" filter="url(#brillo)" textLength="560" lengthAdjust="spacingAndGlyphs">' + letras + '</text>' +
+  '<g><rect x="390" y="490" width="330" height="230" rx="10" fill="#0E0A09" stroke="#FFFFFF" stroke-width="5"/><rect x="402" y="502" width="306" height="206" fill="url(#vidrio)"/>' +
+  '<text x="480" y="640" font-size="86" text-anchor="middle">❤️</text><text x="620" y="640" font-size="86" text-anchor="middle">⚓</text><text x="550" y="560" font-size="56" text-anchor="middle">⭐</text></g>' +
+  '<g><rect x="880" y="490" width="330" height="230" rx="10" fill="#0E0A09" stroke="#FFFFFF" stroke-width="5"/><rect x="892" y="502" width="306" height="206" fill="url(#vidrio)"/>' +
+  '<text x="970" y="640" font-size="86" text-anchor="middle">🗡️</text><text x="1110" y="640" font-size="86" text-anchor="middle">🌹</text><text x="1040" y="560" font-size="56" text-anchor="middle">💀</text></g>' +
+  '<rect x="745" y="500" width="150" height="300" rx="8" fill="#2B1A14" stroke="#FFFFFF" stroke-width="5"/><rect x="765" y="525" width="110" height="150" fill="url(#vidrio)" opacity=".85"/>' +
+  '<circle cx="870" cy="690" r="9" fill="#F5C26B"/><rect x="745" y="800" width="150" height="14" fill="#555"/>' +
+  '<g class="neonparp"><rect x="770" y="456" width="100" height="32" rx="8" fill="#0E0A09" stroke="#3DFF8A" stroke-width="3" filter="url(#brillo)"/>' +
+  '<text x="820" y="480" font-size="22" font-weight="900" text-anchor="middle" fill="#B6FFD2" font-family="Arial">ABIERTO</text></g>' +
+  '<rect y="810" width="1600" height="90" fill="#17151F"/><rect y="806" width="1600" height="10" fill="#2D2A3A"/>' +
+  '<ellipse cx="800" cy="850" rx="420" ry="26" fill="#FF3B6B" opacity=".14"/>' +
+  '<g class="farol"><circle cx="190" cy="430" r="210" fill="url(#halo)"/></g>' +
+  '<rect x="184" y="400" width="12" height="410" fill="#0E0A09"/><rect x="150" y="394" width="80" height="16" rx="8" fill="#0E0A09"/><circle cx="190" cy="384" r="16" fill="#FFE9B0"/>' +
+  '<g transform="translate(1440 800)"><ellipse cx="0" cy="-16" rx="34" ry="20" fill="#0A0A0F"/><circle cx="30" cy="-34" r="16" fill="#0A0A0F"/>' +
+  '<path d="M 22 -46 L 26 -62 L 34 -48 Z M 36 -48 L 42 -62 L 46 -44 Z" fill="#0A0A0F"/><circle cx="36" cy="-36" r="2.6" fill="#FFE9B0"/><circle cx="44" cy="-34" r="2.6" fill="#FFE9B0"/>' +
+  '<g class="gato"><path d="M -30 -20 C -70 -30, -70 -70, -48 -80" fill="none" stroke="#0A0A0F" stroke-width="9" stroke-linecap="round"/></g></g>';
+}
+
+function arteInterior(acento) {
+  const ac = acento || "#7A1F2B";
+  let marcos = "", iconos = ["❤️", "⚓", "🗡️", "🌹", "🦋", "💀"];
+  for (let n = 0; n < 6; n++) {
+    const x = 90 + n * 118, y = 120 + (n % 2) * 14;
+    marcos += '<rect x="' + x + '" y="' + y + '" width="96" height="120" rx="6" fill="#F5EFE8" stroke="#0E0A09" stroke-width="5"/>' +
+              '<text x="' + (x + 48) + '" y="' + (y + 78) + '" font-size="52" text-anchor="middle">' + iconos[n] + '</text>';
+  }
+  return '' +
+  '<defs>' +
+  '<linearGradient id="pared" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A1F1B"/><stop offset="1" stop-color="#3B2A24"/></linearGradient>' +
+  '<pattern id="baldosa" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="#1B1614"/><rect width="50" height="50" fill="#2A2320"/><rect x="50" y="50" width="50" height="50" fill="#2A2320"/></pattern>' +
+  '<radialGradient id="cono" cx=".5" cy="0" r="1"><stop offset="0" stop-color="#FFE0A8" stop-opacity=".85"/><stop offset="1" stop-color="#FFE0A8" stop-opacity="0"/></radialGradient>' +
+  '<linearGradient id="noche" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B0A1E"/><stop offset="1" stop-color="#4B1A3A"/></linearGradient>' +
+  '</defs>' +
+  '<rect width="1600" height="900" fill="url(#pared)"/>' +
+  '<rect y="560" width="1600" height="26" fill="' + ac + '"/>' +
+  '<rect y="586" width="1600" height="314" fill="url(#baldosa)"/>' +
+  marcos +
+  '<rect x="960" y="110" width="360" height="270" rx="10" fill="#0E0A09" stroke="#FFFFFF" stroke-width="6"/><rect x="974" y="124" width="332" height="242" fill="url(#noche)"/>' +
+  '<line x1="1140" y1="124" x2="1140" y2="366" stroke="#0E0A09" stroke-width="6"/><line x1="974" y1="245" x2="1306" y2="245" stroke="#0E0A09" stroke-width="6"/>' +
+  '<circle class="estrella" cx="1040" cy="180" r="3" fill="#FFF3D6"/><circle class="estrella" cx="1230" cy="210" r="2.6" fill="#FFF3D6" style="animation-delay:1s"/><circle class="estrella" cx="1190" cy="160" r="2.2" fill="#FFF3D6" style="animation-delay:2s"/>' +
+  '<line x1="800" y1="0" x2="800" y2="96" stroke="#0E0A09" stroke-width="6"/><path d="M 730 150 Q 800 70 870 150 Z" fill="#0E0A09" stroke="#FFFFFF" stroke-width="3"/>' +
+  '<g class="farol"><path d="M 740 150 L 480 640 L 1120 640 L 860 150 Z" fill="url(#cono)"/></g>' +
+  '<g transform="translate(980 600)"><path d="M -140 60 L -110 -40 L 110 -40 L 190 -90 L 230 -60 L 150 40 L 130 60 Z" fill="#7A1F2B" stroke="#0E0A09" stroke-width="6"/>' +
+  '<rect x="-20" y="60" width="40" height="110" fill="#2B2320" stroke="#0E0A09" stroke-width="5"/><rect x="-110" y="168" width="220" height="22" rx="10" fill="#0E0A09"/></g>' +
+  '<g transform="translate(190 620)"><rect x="-120" y="0" width="300" height="24" rx="6" fill="#0E0A09" stroke="#FFFFFF" stroke-width="3"/><rect x="-100" y="24" width="14" height="150" fill="#0E0A09"/><rect x="150" y="24" width="14" height="150" fill="#0E0A09"/></g>' +
+  '<ellipse cx="800" cy="835" rx="620" ry="34" fill="#000" opacity=".25"/>';
+}
+
+/* ---------- Dibujo de la escena ---------- */
+function mostrarAviso(texto) {
+  aviso.textContent = texto;
+  aviso.classList.add("visible");
+  clearTimeout(temporizadorAviso);
+  temporizadorAviso = setTimeout(function () { aviso.classList.remove("visible"); }, 1800);
+}
+
+function dibujarLuces(luces) {
+  const firma = JSON.stringify(luces || []);
+  if (firma === firmaLuces) return;
+  firmaLuces = firma;
+  capaLuces.innerHTML = "";
+  (luces || []).forEach(function (l) {
+    const d = document.createElement("div");
+    d.className = "luz " + (l.tipo === "neon" ? "neon" : "lampara");
+    d.style.left = l.x + "%"; d.style.top = l.y + "%"; d.style.width = (2 * l.r) + "%";
+    d.style.background = "radial-gradient(circle, " + l.color + " 0%, transparent 68%)";
+    capaLuces.appendChild(d);
+  });
+}
+
+function dibujarProps(hotspots, hayImagen) {
+  const firma = hayImagen ? "" : JSON.stringify(hotspots || []);
+  if (firma === firmaProps) return;
+  firmaProps = firma;
+  capaProps.innerHTML = "";
+  if (hayImagen) return;
+  (hotspots || []).forEach(function (h, n) {
+    const p = document.createElement("div");
+    p.className = "prop";
+    p.textContent = h.emoji || "❓";
+    p.style.left = h.x + "%"; p.style.top = h.y + "%";
+    p.style.fontSize = "calc(var(--u) * " + (h.r * 1.7).toFixed(2) + ")";
+    p.style.animationDelay = (n * 0.5) + "s";
+    capaProps.appendChild(p);
+  });
+}
+
+function dibujarZonas() {
+  capaZonas.innerHTML = "";
+  const encontrados = new Set(args.encontrados || []);
+  (args.hotspots || []).forEach(function (h) {
+    const z = document.createElement("div");
+    z.className = "zona";
+    z.style.left = h.x + "%"; z.style.top = h.y + "%"; z.style.width = (2 * h.r) + "%";
+    z.setAttribute("role", "button"); z.setAttribute("tabindex", "0"); z.setAttribute("aria-label", h.nombre);
+    if (encontrados.has(h.k)) {
+      z.classList.add("hallado");
+      if (!primera && !hallados.has(h.k)) z.classList.add("nuevo");
+    } else if (args.ayuda) {
+      z.classList.add("ayuda");
+    }
+    const e = document.createElement("div");
+    e.className = "etiqueta"; e.textContent = h.nombre;
+    z.appendChild(e);
+    z.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); activar(h.k); }
+    });
+    capaZonas.appendChild(z);
+  });
+  hallados = encontrados;
+}
+
+function dibujar() {
+  const a = args;
+  marco.style.aspectRatio = String(a.proporcion || 16 / 9);
+  marco.setAttribute("aria-label", a.alt || "Escena");
+  const hayImagen = !!a.imagen;
+  if (hayImagen) {
+    if (ultimaImagen !== a.imagen) { img.src = a.imagen; ultimaImagen = a.imagen; }
+    img.style.display = "block"; arte.style.display = "none";
+  } else {
+    img.style.display = "none"; arte.style.display = "block";
+    const firma = a.modo + "|" + (a.neon || "") + "|" + (a.acento || "");
+    if (firma !== firmaArte) {
+      firmaArte = firma;
+      arte.innerHTML = a.modo === "exterior" ? arteExterior(a.neon) : arteInterior(a.acento);
+    }
+  }
+  dibujarProps(a.hotspots, hayImagen);
+  dibujarLuces(hayImagen ? a.luces : []);
+  marco.classList.toggle("modo-calibracion", !!a.calibracion);
+  dibujarZonas();
+  coord.style.display = a.calibracion ? "block" : "none";
+  if (a.calibracion && !coord.textContent) coord.textContent = "Toca la imagen para ver x, y";
+  primera = false;
+  ajustar();
+}
+
+/* ---------- Interacción ---------- */
+function activar(k) {
+  if (!args || args.modo === "exterior") return;
+  if (hallados.has(k)) { mostrarAviso("Ya encontraste este objeto."); return; }
+  sonidoAcierto();
+  mostrarAviso("¡Pista encontrada!");
+  enviar("streamlit:setComponentValue", { value: { k: k, t: Date.now() }, dataType: "json" });
+}
+
+mundo.addEventListener("click", function (ev) {
+  if (!args) return;
+  const r = mundo.getBoundingClientRect();
+  const px = (ev.clientX - r.left) / r.width * 100;
+  const py = (ev.clientY - r.top) / r.height * 100;
+  if (args.calibracion) {
+    coord.style.display = "block";
+    coord.textContent = "x = " + Math.round(px) + ", y = " + Math.round(py);
+  }
+  if (args.modo === "exterior") return;
+  let k = -1;
+  (args.hotspots || []).forEach(function (h) {
+    const dx = (px - h.x) / 100 * r.width;
+    const dy = (py - h.y) / 100 * r.height;
+    const radio = h.r / 100 * r.width * 1.15;
+    if (k < 0 && dx * dx + dy * dy <= radio * radio) k = h.k;
+  });
+  if (k >= 0) activar(k);
+  else { sonidoFallo(); mostrarAviso("Ahí no hay nada. Sigue buscando."); }
+});
+
+/* ---------- Partículas flotantes (polvo / humo) ---------- */
+let particulas = [];
+function nuevaParticula(inicio) {
+  return { x: Math.random() * lienzo.width, y: inicio ? Math.random() * lienzo.height : lienzo.height + 10,
+           r: 1 + Math.random() * 2.6, vy: 0.15 + Math.random() * 0.45, vx: (Math.random() - 0.5) * 0.25,
+           a: 0.15 + Math.random() * 0.35 };
+}
+function ajustarLienzo() {
+  lienzo.width = marco.clientWidth; lienzo.height = marco.clientHeight;
+  marco.style.setProperty("--u", (marco.clientWidth / 100) + "px");
+  particulas = Array.from({ length: 30 }, function () { return nuevaParticula(true); });
+}
+function bucle() {
+  pincel.clearRect(0, 0, lienzo.width, lienzo.height);
+  particulas.forEach(function (p) {
+    p.y -= p.vy; p.x += p.vx + Math.sin(p.y / 40) * 0.15;
+    if (p.y < -10) Object.assign(p, nuevaParticula(false));
+    pincel.beginPath();
+    pincel.fillStyle = "rgba(255,226,170," + p.a + ")";
+    pincel.arc(p.x, p.y, p.r, 0, 6.2832);
+    pincel.fill();
+  });
+  requestAnimationFrame(bucle);
+}
+
+function ajustar() {
+  enviar("streamlit:setFrameHeight", { height: Math.ceil(marco.getBoundingClientRect().height) + 8 });
+}
+new ResizeObserver(function () { ajustarLienzo(); ajustar(); }).observe(marco);
+
+window.addEventListener("message", function (e) {
+  if (!e.data || e.data.type !== "streamlit:render") return;
+  args = e.data.args;
+  dibujar();
+});
+
+enviar("streamlit:componentReady", { apiVersion: 1 });
+ajustarLienzo();
+if (!reducir) bucle();
+</script>
+</body>
+</html>
+"""
+
+HTML_PROGRESO = r"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Progreso</title>
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; font-family: Arial, Helvetica, sans-serif; }
+  svg { width: 100%; height: auto; display: block; }
+  .txt { font-weight: 800; fill: #2B1B12; }
+</style>
+</head>
+<body>
+<svg id="lienzo" viewBox="0 0 800 270" role="img" aria-label="Progreso">
+  <defs>
+    <linearGradient id="piel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F6DDC6"/>
+      <stop offset="1" stop-color="#E7BC98"/>
+    </linearGradient>
+    <linearGradient id="cobre" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8A4B1F"/><stop offset=".5" stop-color="#D98B49"/><stop offset="1" stop-color="#8A4B1F"/>
+    </linearGradient>
+    <linearGradient id="plata" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8E959B"/><stop offset=".5" stop-color="#F1F3F4"/><stop offset="1" stop-color="#8E959B"/>
+    </linearGradient>
+    <filter id="sombra" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".35"/>
+    </filter>
+  </defs>
+
+  <!-- Piel: fondo claro, así se ve sobre cualquier tema (claro u oscuro) -->
+  <rect x="2" y="2" width="796" height="266" rx="22" fill="url(#piel)" stroke="#FFFFFF" stroke-width="4"/>
+  <text id="titulo" class="txt" x="24" y="34" font-size="20">Progreso</text>
+  <text id="etapa" class="txt" x="776" y="34" font-size="18" text-anchor="end" fill="#7A1F2B" style="fill:#7A1F2B">0%</text>
+
+  <!-- 1) Stencil: el papel de transferencia (morado), ya impreso sobre la piel -->
+  <path id="stencilAncho" fill="none" stroke="#7B5EA7" stroke-opacity=".28" stroke-width="16" stroke-linecap="round"/>
+  <path id="stencil" fill="none" stroke="#6B46A8" stroke-width="3.5" stroke-dasharray="2 9" stroke-linecap="round"/>
+
+  <!-- 2) Piel irritada y 3) Tinta: se dibujan detrás de la máquina -->
+  <path id="rojo" fill="none" stroke="#C0504D" stroke-opacity=".38" stroke-width="15" stroke-linecap="round"/>
+  <path id="tinta" fill="none" stroke="#111111" stroke-width="7" stroke-linecap="round"/>
+
+  <g id="marcas"></g>
+  <g id="chispas"></g>
+
+  <!-- Máquina de tatuar: la punta de la aguja está en (0,0) -->
+  <g id="maquina" filter="url(#sombra)">
+    <g id="cuerpo" transform="scale(.78)">
+      <g transform="rotate(-14)">
+        <line x1="0" y1="0" x2="0" y2="-16" stroke="#555" stroke-width="2.4"/>
+        <path d="M -5 -16 L 5 -16 L 8 -50 L -8 -50 Z" fill="url(#plata)" stroke="#222" stroke-width="2"/>
+        <rect x="-10" y="-60" width="20" height="12" rx="3" fill="#2B2B2B" stroke="#111" stroke-width="2"/>
+        <rect x="-20" y="-94" width="12" height="36" rx="3" fill="url(#cobre)" stroke="#222" stroke-width="2"/>
+        <rect x="8" y="-94" width="12" height="36" rx="3" fill="url(#cobre)" stroke="#222" stroke-width="2"/>
+        <rect x="-26" y="-100" width="52" height="9" rx="3" fill="#B3261E" stroke="#222" stroke-width="2"/>
+        <rect x="-4" y="-120" width="8" height="22" fill="#2B2B2B"/>
+        <circle cx="0" cy="-122" r="5" fill="#B3261E" stroke="#222" stroke-width="2"/>
+        <path d="M 0 -126 C 6 -150, 50 -140, 75 -170" fill="none" stroke="#222" stroke-width="4" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+</svg>
+
+<script>
+function enviar(tipo, datos) {
+  window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: tipo }, datos), "*");
+}
+const NS = "http://www.w3.org/2000/svg";
+const lienzo = document.getElementById("lienzo");
+const reducir = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* Un trazo ondulado que recorre toda la barra (el "diseño" del stencil) */
+const D = "M 40 200 C 120 150, 180 250, 270 200 S 430 150, 520 200 S 680 250, 760 200";
+["stencilAncho", "stencil", "rojo", "tinta"].forEach(function (id) { document.getElementById(id).setAttribute("d", D); });
+const trazo = document.getElementById("stencil");
+const L = trazo.getTotalLength();
+const tinta = document.getElementById("tinta");
+const rojo = document.getElementById("rojo");
+const maquina = document.getElementById("maquina");
+const grupoMarcas = document.getElementById("marcas");
+const chispas = document.getElementById("chispas");
+
+let TOTAL = 7;
+let marcas = [];
+let sonido = true;
+let ctx = null;
+let ultimoAhora = null;
+let animando = null;
+
+function crearMarcas() {
+  grupoMarcas.innerHTML = "";
+  marcas = [];
+  for (let k = 1; k <= TOTAL; k++) {
+    const p = trazo.getPointAtLength(L * k / TOTAL);
+    const g = document.createElementNS(NS, "g");
+    const c = document.createElementNS(NS, "circle");
+    c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); c.setAttribute("r", 13);
+    c.setAttribute("fill", "#FFFFFF"); c.setAttribute("stroke", "#111"); c.setAttribute("stroke-width", 3);
+    const t = document.createElementNS(NS, "text");
+    t.setAttribute("x", p.x); t.setAttribute("y", p.y + 5); t.setAttribute("text-anchor", "middle");
+    t.setAttribute("font-size", 15); t.setAttribute("font-weight", 800); t.setAttribute("fill", "#111");
+    t.textContent = String(k);
+    g.appendChild(c); g.appendChild(t); grupoMarcas.appendChild(g);
+    marcas.push({ c: c, t: t, f: k / TOTAL });
+  }
+}
+
+function pintarMarcas(f) {
+  marcas.forEach(function (m) {
+    const lista = f >= m.f - 1e-6;
+    m.c.setAttribute("fill", lista ? "#111111" : "#FFFFFF");
+    m.t.setAttribute("fill", lista ? "#FFFFFF" : "#111111");
+    m.t.textContent = lista ? "✓" : String(Math.round(m.f * TOTAL));
+  });
+}
+
+function colocar(f, vibra) {
+  f = Math.max(0, Math.min(1, f));
+  const dash = (L * f) + " " + (L + 20);
+  tinta.style.strokeDasharray = f <= 0 ? "0 " + (L + 20) : dash;
+  rojo.style.strokeDasharray = tinta.style.strokeDasharray;
+  const p = trazo.getPointAtLength(L * f);
+  const subida = vibra ? -Math.abs(Math.sin(performance.now() / 22)) * 4 : 0;
+  const lado = vibra ? Math.sin(performance.now() / 17) * 0.8 : 0;
+  maquina.setAttribute("transform", "translate(" + (p.x + lado).toFixed(1) + "," + (p.y + subida).toFixed(1) + ")");
+  pintarMarcas(f);
+  return p;
+}
+
+/* Salpicaduras de tinta que salen de la aguja */
+function salpicar(p) {
+  for (let n = 0; n < 2; n++) {
+    const c = document.createElementNS(NS, "circle");
+    c.setAttribute("cx", p.x + (Math.random() - 0.5) * 6);
+    c.setAttribute("cy", p.y + (Math.random() - 0.5) * 4);
+    c.setAttribute("r", 1 + Math.random() * 1.8);
+    c.setAttribute("fill", "#111");
+    c.style.transition = "transform .45s ease-out, opacity .45s ease-out";
+    chispas.appendChild(c);
+    const dx = (Math.random() - 0.5) * 26, dy = -6 - Math.random() * 16;
+    requestAnimationFrame(function () { c.style.transform = "translate(" + dx + "px," + dy + "px)"; c.style.opacity = "0"; });
+    setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 520);
+  }
+}
+
+/* Sonido de máquina: zumbido grave con vibración (se genera, sin archivos) */
+function zumbido(dur) {
+  if (!sonido) return;
+  try {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") ctx.resume().catch(function () {});
+    const t0 = ctx.currentTime, t1 = t0 + dur;
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator();
+    const lfoGan = ctx.createGain(), filtro = ctx.createBiquadFilter(), g = ctx.createGain();
+    o1.type = "sawtooth"; o1.frequency.value = 118;
+    o2.type = "square"; o2.frequency.value = 236;
+    lfo.frequency.value = 38; lfoGan.gain.value = 9;
+    lfo.connect(lfoGan); lfoGan.connect(o1.frequency); lfoGan.connect(o2.frequency);
+    filtro.type = "lowpass"; filtro.frequency.value = 700;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.09, t0 + 0.12);
+    g.gain.setValueAtTime(0.09, Math.max(t0 + 0.13, t1 - 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, t1);
+    o1.connect(filtro); o2.connect(filtro); filtro.connect(g); g.connect(ctx.destination);
+    [o1, o2, lfo].forEach(function (o) { o.start(t0); o.stop(t1 + 0.05); });
+  } catch (e) { /* si el navegador bloquea el audio, se sigue sin sonido */ }
+}
+function campanita() {
+  if (!sonido || !ctx) return;
+  try {
+    [660, 880, 1175].forEach(function (f, i) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.12;
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.1, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.4);
+    });
+  } catch (e) {}
+}
+
+function animar(antes, ahora, dur) {
+  if (animando) cancelAnimationFrame(animando);
+  const inicio = performance.now();
+  let ultimaSalpicadura = 0;
+  zumbido(dur);
+  function paso(ahoraMs) {
+    const t = Math.min(1, (ahoraMs - inicio) / (dur * 1000));
+    const suave = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const f = antes + (ahora - antes) * suave;
+    const p = colocar(f, t < 1);
+    if (ahoraMs - ultimaSalpicadura > 45 && t < 1) { salpicar(p); ultimaSalpicadura = ahoraMs; }
+    if (t < 1) { animando = requestAnimationFrame(paso); }
+    else { colocar(ahora, false); animando = null; if (ahora >= 1) campanita(); }
+  }
+  animando = requestAnimationFrame(paso);
+}
+
+function ajustarAltura() {
+  enviar("streamlit:setFrameHeight", { height: Math.ceil(lienzo.getBoundingClientRect().height) + 4 });
+}
+new ResizeObserver(ajustarAltura).observe(lienzo);
+
+window.addEventListener("message", function (e) {
+  if (!e.data || e.data.type !== "streamlit:render") return;
+  const a = e.data.args || {};
+  TOTAL = a.total || 7;
+  sonido = !!a.sonido;
+  if (!marcas.length || marcas.length !== TOTAL) crearMarcas();
+  const hechos = a.hechos || 0;
+  const antes = Math.min(1, (a.antes || 0) / TOTAL), ahora = Math.min(1, hechos / TOTAL);
+  const texto = "Progreso: " + hechos + " de " + TOTAL + " derechos";
+  document.getElementById("titulo").textContent = texto;
+  document.getElementById("etapa").textContent = Math.round(ahora * 100) + "%";
+  lienzo.setAttribute("aria-label", texto);
+  if (ultimoAhora === ahora) return;   // ya está dibujado así: no repetir la animación
+  ultimoAhora = ahora;
+  if (reducir || antes === ahora) { colocar(ahora, false); }
+  else { colocar(antes, false); animar(antes, ahora, 2.2); }
+});
+
+enviar("streamlit:componentReady", { apiVersion: 1 });
+crearMarcas();
+colocar(0, false);
+ajustarAltura();
+</script>
+</body>
+</html>
+"""
+
+HTML_LOGO = r"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Oswald:wght@600&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; }
+  .entra { animation: entra .7s cubic-bezier(.2, .9, .3, 1.2) both; transform-origin: 50% 50%; }
+  @keyframes entra { from { opacity: 0; transform: scale(.86) rotate(-2deg); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .entra { animation: none; } }
+</style>
+</head>
+<body>
+<svg id="logo" viewBox="0 0 640 330" role="img" aria-label="Logo"></svg>
+
+<script>
+function enviar(tipo, datos) {
+  window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: tipo }, datos), "*");
+}
+const svg = document.getElementById("logo");
+const NOMBRE = "'Pirata One','UnifrakturCook',Georgia,'Times New Roman',serif";
+const ROTULO = "'Oswald','Arial Narrow',Impact,Arial,sans-serif";
+
+function escapar(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+
+/* Rombo pequeño (adorno de flash tatuaje) */
+function rombo(x, y, r) { return '<path d="M ' + x + ' ' + (y - r) + ' L ' + (x + r) + ' ' + y + ' L ' + x + ' ' + (y + r) + ' L ' + (x - r) + ' ' + y + ' Z" fill="#111"/>'; }
+
+function dibujar(prefijo, lineas, descripcion) {
+  const una = lineas.length === 1;
+  const tam = una ? 112 : 74;
+  const ys = una ? [206] : [170, 240];
+  let nombres = "";
+  lineas.forEach(function (l, n) {
+    const ancho = Math.min(530, l.length * tam * 0.56);
+    const t = escapar(l);
+    /* sombra gris detrás + letras negras: efecto de flash de tatuaje */
+    nombres += '<text x="324" y="' + (ys[n] + 4) + '" text-anchor="middle" font-family="' + NOMBRE + '" font-size="' + tam + '" fill="#9A9A9A" textLength="' + ancho + '" lengthAdjust="spacingAndGlyphs">' + t + '</text>';
+    nombres += '<text x="320" y="' + ys[n] + '" text-anchor="middle" font-family="' + NOMBRE + '" font-size="' + tam + '" fill="#111" textLength="' + ancho + '" lengthAdjust="spacingAndGlyphs">' + t + '</text>';
+  });
+  const anchoPref = Math.min(500, prefijo.length * 20);
+  svg.innerHTML =
+    '<g class="entra">' +
+    '<rect x="4" y="4" width="632" height="322" rx="30" fill="#FFFFFF" stroke="#111" stroke-width="8"/>' +
+    '<rect x="18" y="18" width="604" height="294" rx="20" fill="none" stroke="#111" stroke-width="2.5"/>' +
+    rombo(40, 40, 8) + rombo(600, 40, 8) +
+    '<text x="320" y="74" text-anchor="middle" font-family="' + ROTULO + '" font-weight="600" font-size="27" fill="#111" textLength="' + anchoPref + '" lengthAdjust="spacing">' + escapar(prefijo) + '</text>' +
+    '<line x1="90" y1="92" x2="290" y2="92" stroke="#111" stroke-width="3"/><line x1="350" y1="92" x2="550" y2="92" stroke="#111" stroke-width="3"/>' + rombo(320, 92, 9) +
+    nombres +
+    '<polygon points="70,262 570,262 592,283 570,304 70,304 48,283" fill="#111"/>' +
+    '<polygon points="48,283 26,283 36,268 36,298" fill="#111"/><polygon points="592,283 614,283 604,268 604,298" fill="#111"/>' +
+    '<text x="320" y="291" text-anchor="middle" font-family="' + ROTULO + '" font-weight="600" font-size="19" fill="#FFFFFF" textLength="470" lengthAdjust="spacing">DERECHOS · SON TUYOS · DEFIÉNDELOS</text>' +
+    '</g>';
+  svg.setAttribute("aria-label", descripcion || ("Logo: " + prefijo + " " + lineas.join(" ")));
+}
+
+function ajustar() {
+  enviar("streamlit:setFrameHeight", { height: Math.ceil(svg.getBoundingClientRect().height) + 6 });
+}
+new ResizeObserver(ajustar).observe(svg);
+
+let firma = "";
+window.addEventListener("message", function (e) {
+  if (!e.data || e.data.type !== "streamlit:render") return;
+  const a = e.data.args || {};
+  const f = JSON.stringify(a);
+  if (f !== firma) { firma = f; dibujar(a.prefijo || "", a.lineas || [""], a.descripcion); }
+  ajustar();
+});
+
+enviar("streamlit:componentReady", { apiVersion: 1 });
+dibujar("DERECHO A LA", ["DIGNIDAD"]);
+ajustar();
+</script>
+</body>
+</html>
+"""
+
+
+@st.cache_resource
+def preparar_componentes():
+    """Escribe los componentes en una carpeta temporal y copia tus imágenes. Devuelve la carpeta."""
+    paquetes = {"juego": HTML_JUEGO, "progreso": HTML_PROGRESO, "logo": HTML_LOGO}
+    huella = hashlib.md5("".join(paquetes.values()).encode("utf-8")).hexdigest()[:10]
+    raiz = os.path.join(tempfile.gettempdir(), f"bajo_la_piel_{huella}")
+    for nombre, html in paquetes.items():
+        carpeta = os.path.join(raiz, nombre)
+        os.makedirs(carpeta, exist_ok=True)
+        with open(os.path.join(carpeta, "index.html"), "w", encoding="utf-8") as f:
+            f.write(html)
+    if os.path.isdir(CARPETA_IMG):
+        shutil.copytree(CARPETA_IMG, os.path.join(raiz, "juego", "imagenes"), dirs_exist_ok=True)
+    return raiz
+
+
+_RAIZ = preparar_componentes()
+escena_componente = components.declare_component("escena_interactiva", path=os.path.join(_RAIZ, "juego"))
+progreso_componente = components.declare_component("progreso_stencil", path=os.path.join(_RAIZ, "progreso"))
+logo_componente = components.declare_component("logo_tatuaje", path=os.path.join(_RAIZ, "logo"))
 
 
 # --------------------------------------------------
