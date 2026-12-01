@@ -496,6 +496,13 @@ div[data-testid="stButton"] button:disabled { opacity: .35; box-shadow: none; }
 }
 .stApp h2 span, .stApp h2 a { color: #000 !important; }
 
+/* Botón EMPEZAR centrado sobre la imagen de la tienda */
+.st-key-portada { position: relative; }
+.st-key-portada .st-key-btn_empezar { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: min(460px, 78%); z-index: 20; }
+.st-key-portada .st-key-btn_empezar button { min-height: 5.4rem; animation: latir 1.8s ease-in-out infinite; }
+.st-key-portada .st-key-btn_empezar button p { font-size: 2.4rem !important; }
+@keyframes latir { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
 /* Portada */
 .hero {
   padding: 2rem; border-radius: 16px; margin: 1.2rem 0 1.2rem 0; border: 4px solid #FFF; outline: 2px dashed #FFF; outline-offset: 6px;
@@ -732,15 +739,15 @@ def pie_de_pagina():
 # 6. Pantallas
 # --------------------------------------------------
 def pantalla_home():
-    _i, centro, _d = st.columns([1, 2, 1])
-    with centro:
-        if st.button("Empezar ▸", type="primary", key="btn_empezar"):
+    with st.container(key="portada"):
+        mostrar_escena(
+            clave="exterior", modo="exterior", nombre="exterior_shop",
+            alt="Ilustración en blanco y negro de la fachada de un tattoo shop de noche, con el letrero «Bajo la piel» y la puerta abierta.",
+            neon="BAJO LA PIEL", luces=LUCES_EXTERIOR,
+        )
+        # Este botón se coloca encima de la imagen, en el centro (ver el CSS .st-key-portada)
+        if st.button("EMPEZAR ▸", type="primary", key="btn_empezar"):
             ir_a("selector")
-    mostrar_escena(
-        clave="exterior", modo="exterior", nombre="exterior_shop",
-        alt="Ilustración en blanco y negro de la fachada de un tattoo shop de noche, con el letrero «Bajo la piel» y la puerta abierta.",
-        neon="BAJO LA PIEL", luces=LUCES_EXTERIOR,
-    )
     bloque(
         """
         <div class="hero">
@@ -774,6 +781,14 @@ def pantalla_selector():
         st.session_state.ultimo_selector = eleccion["t"]
         st.session_state.actual = int(eleccion["i"])
         ir_a("escena")
+    st.markdown("**O elige aquí:**")
+    cols = st.columns(4)
+    for k, d in enumerate(DERECHOS):
+        with cols[k % 4]:
+            etiqueta = f"{k + 1} ✓" if k in st.session_state.completados else f"{k + 1}"
+            if st.button(etiqueta, key=f"nat_{k}"):
+                st.session_state.actual = k
+                ir_a("escena")
     pie_de_pagina()
 
 
@@ -812,7 +827,7 @@ def pantalla_escena():
     d = DERECHOS[i]
     barra_superior()
     derechos_componente(
-        modo="titulo", i=i, propios=[], completados=[], nombres=[], sonido=False, key=f"titulo_{i}", default=None,
+        modo="titulo", i=i, propios=logos_propios(), completados=[], nombres=[], sonido=False, key=f"titulo_{i}", default=None,
     )
     st.caption(f"Derecho {i + 1} de {TOTAL}")
     bloque(f'<div class="situacion">{d["escena"]}</div>')
@@ -832,6 +847,13 @@ def pantalla_escena():
             reveladas.append(toque["k"])
         st.rerun()
 
+    pendientes = [k for k in range(3) if k not in reveladas]
+    if pendientes:
+        st.caption("Si no puedes tocar los objetos, usa estos botones:")
+        for k in pendientes:
+            if st.button(f"Mirar: {HOTSPOTS[i][k][0]}", key=f"mirar_{i}_{k}"):
+                reveladas.append(k)
+                st.rerun()
     st.markdown(f"**Pistas encontradas: {len(reveladas)} de 3**")
     for k in sorted(reveladas):
         _icono, titulo, texto = d["pistas"][k]
@@ -1049,6 +1071,7 @@ HTML_JUEGO = r"""<!DOCTYPE html>
 function enviar(tipo, datos) {
   window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: tipo }, datos), "*");
 }
+enviar("streamlit:componentReady", { apiVersion: 1 });
 
 const marco = document.getElementById("marco");
 const mundo = document.getElementById("mundo");
@@ -1592,6 +1615,7 @@ HTML_PROGRESO = r"""<!DOCTYPE html>
 function enviar(tipo, datos) {
   window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: tipo }, datos), "*");
 }
+enviar("streamlit:componentReady", { apiVersion: 1 });
 const NS = "http://www.w3.org/2000/svg";
 const lienzo = document.getElementById("lienzo");
 const reducir = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1811,6 +1835,7 @@ HTML_DERECHOS = r"""<!DOCTYPE html>
 function enviar(tipo, datos) {
   window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: tipo }, datos), "*");
 }
+enviar("streamlit:componentReady", { apiVersion: 1 });
 const raiz = document.getElementById("raiz");
 const reducir = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let args = null, sonido = false, ctx = null, firma = "";
@@ -1941,22 +1966,24 @@ function logoSVG(i, compacto, propio) {
     barra + '</svg>';
 }
 
-function tituloSVG(i) {
-  const pref = LOGOS[i][0], lineas = LOGOS[i][1], dos = lineas.length > 1, dy = -168;
+function tituloSVG(i, propio) {
+  const pref = LOGOS[i][0], lineas = LOGOS[i][1], dos = lineas.length > 1;
   let nombre = "";
   lineas.forEach(function (l, n) {
-    const tam = dos ? 42 : 80, y = (dos ? (n === 0 ? 291 : 327) : 320) + dy, ancho = Math.min(420, l.length * tam * 0.5);
+    const tam = dos ? 42 : 80, y = dos ? (n === 0 ? 291 : 327) : 320, ancho = Math.min(420, l.length * tam * 0.5);
     nombre += '<text x="323" y="' + (y + 3) + '" text-anchor="middle" font-family="\'Pirata One\',Georgia,serif" font-size="' + tam + '" fill="#9A9A9A" textLength="' + ancho + '" lengthAdjust="spacingAndGlyphs">' + esc(l) + '</text>' +
               '<text x="320" y="' + y + '" text-anchor="middle" font-family="\'Pirata One\',Georgia,serif" font-size="' + tam + '" fill="#000" textLength="' + ancho + '" lengthAdjust="spacingAndGlyphs">' + esc(l) + '</text>';
   });
+  const arte = propio ? '<image href="data:image/png;base64,' + propio + '" x="20" y="22" width="156" height="156" preserveAspectRatio="xMidYMid meet"/>'
+                      : '<g transform="translate(14 22) scale(.7)">' + EMBLEMAS[i] + '</g>';
   return '<svg viewBox="0 0 640 200" role="img" aria-label="' + esc(pref + " " + lineas.join(" ")) + '">' +
-    '<rect x="4" y="4" width="632" height="192" rx="24" fill="#FFF" stroke="#000" stroke-width="8"/>' +
-    '<text x="320" y="46" text-anchor="middle" font-family="\'Oswald\',Arial,sans-serif" font-weight="700" font-size="24" fill="#000" textLength="' + Math.min(500, pref.length * 16) + '" lengthAdjust="spacing">' + esc(pref) + '</text>' +
-    '<g transform="translate(0 ' + dy + ')">' +
+    '<rect x="4" y="4" width="632" height="192" rx="24" fill="#FFF" stroke="#000" stroke-width="8"/>' + arte +
+    '<text x="408" y="44" text-anchor="middle" font-family="\'Oswald\',Arial,sans-serif" font-weight="700" font-size="21" fill="#000" textLength="' + Math.min(400, pref.length * 14) + '" lengthAdjust="spacing">' + esc(pref) + '</text>' +
+    '<g transform="translate(176 -90) scale(.72)">' +
     '<polygon points="26,270 100,252 100,332 26,350 52,310" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
     '<polygon points="614,270 540,252 540,332 614,350 588,310" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
     '<path d="M96 250 Q208 232 320 250 T544 250 L544 330 Q432 348 320 330 T96 330 Z" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
-    '<polygon points="100,332 100,300 68,320" fill="#000"/><polygon points="540,332 540,300 572,320" fill="#000"/></g>' + nombre + '</svg>';
+    '<polygon points="100,332 100,300 68,320" fill="#000"/><polygon points="540,332 540,300 572,320" fill="#000"/>' + nombre + '</g></svg>';
 }
 
 function imagenPropia(i, datos) {
@@ -1990,7 +2017,7 @@ function dibujarCuadricula(a) {
 }
 
 function dibujarTitulo(a) {
-  raiz.innerHTML = '<div id="uno" style="max-width:560px;margin:0">' + tituloSVG(a.i || 0) + '</div>';
+  raiz.innerHTML = '<div id="uno" style="max-width:560px;margin:0">' + tituloSVG(a.i || 0, a.propios && a.propios[a.i || 0]) + '</div>';
 }
 
 function dibujarUno(a) {
@@ -2002,7 +2029,7 @@ window.addEventListener("message", function (e) {
   if (!e.data || e.data.type !== "streamlit:render") return;
   args = e.data.args || {};
   sonido = !!args.sonido;
-  const f = JSON.stringify([args.modo, args.i, args.completados, args.nombres, (args.propios || []).map(function (p) { return p ? p.length : 0; })]);
+  const f = JSON.stringify([args.modo, args.i, args.completados, args.nombres, (args.propios || []).map(function (p) { return p ? p.length : 0; }), args.modo]);
   if (f !== firma) {
     firma = f;
     if (args.modo === "logo") dibujarUno(args); else if (args.modo === "titulo") dibujarTitulo(args); else dibujarCuadricula(args);
@@ -2011,8 +2038,7 @@ window.addEventListener("message", function (e) {
 });
 
 enviar("streamlit:componentReady", { apiVersion: 1 });
-dibujarCuadricula({ completados: [] });
-ajustar();
+try { dibujarCuadricula({ completados: [] }); ajustar(); } catch (e) {}
 </script>
 </body>
 </html>
