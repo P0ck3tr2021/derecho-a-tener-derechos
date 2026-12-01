@@ -733,7 +733,12 @@ def pantalla_home():
         </div>
         """
     )
-    st.link_button("Sobre el proyecto", URL_PROYECTO)
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("Empezar ▸", type="primary", key="btn_empezar"):
+            ir_a("selector")
+    with col2:
+        st.link_button("Sobre el proyecto", URL_PROYECTO)
     st.session_state.sonido_pref = st.toggle(
         "Sonido", value=st.session_state.sonido_pref, key="w_sonido_home")
     if URL_APP:
@@ -1308,8 +1313,8 @@ function activar(k) {
 
 const entrar = document.getElementById("entrar");
 entrar.addEventListener("click", function () {
-  tonoEntrar();
   enviar("streamlit:setComponentValue", { value: { k: "entrar", t: Date.now() }, dataType: "json" });
+  try { tonoEntrar(); } catch (e) {}
 });
 function tonoEntrar() { if (args && args.sonido) { tono(330, 330, 0.12, "sine", 0.12, 0); tono(494, 494, 0.12, "sine", 0.12, 0.1); tono(659, 659, 0.22, "sine", 0.12, 0.2); } }
 mundo.addEventListener("click", function (ev) {
