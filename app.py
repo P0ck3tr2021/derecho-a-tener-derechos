@@ -5,15 +5,9 @@
 # de Espacios Abiertos y el Centro de Periodismo Investigativo
 # ==================================================
 import os
-import unicodedata
 import streamlit as st
 import streamlit.components.v1 as components
-from PIL import Image, ImageDraw, ImageFont, ImageOps
-try:
-    from streamlit_image_coordinates import streamlit_image_coordinates
-    HAY_CLICK = True
-except ImportError:  # falta la librería: el juego sigue funcionando con botones
-    HAY_CLICK = False
+from PIL import Image
 
 # --------------------------------------------------
 # 1. Configuración general
@@ -27,9 +21,20 @@ st.set_page_config(
 
 URL_PROYECTO = "https://espaciosabiertos.org/derecho-a-tener-derechos-2/"
 URL_APP = ""  # Pega aquí el enlace de tu app cuando ya lo tengas
-CARPETA_IMG = "imagenes"
 TOTAL = 7
-MODO_CALIBRACION = True  # Cambia a False cuando termines de ubicar los objetos
+MODO_CALIBRACION = False  # Pon True para ver x, y al tocar tus ilustraciones y ubicar los objetos
+
+# Carpetas del proyecto (todo vive junto en el repositorio)
+BASE = os.path.dirname(os.path.abspath(__file__))
+CARPETA_IMG = os.path.join(BASE, "componente_juego", "imagenes")  # aquí van tus ilustraciones
+
+# Componentes animados (cada uno es una carpeta con un index.html)
+escena_componente = components.declare_component(
+    "escena_interactiva", path=os.path.join(BASE, "componente_juego"))
+progreso_componente = components.declare_component(
+    "progreso_stencil", path=os.path.join(BASE, "componente_progreso"))
+logo_componente = components.declare_component(
+    "logo_tatuaje", path=os.path.join(BASE, "componente_logo"))
 
 # --------------------------------------------------
 # 2. Contenido (separado del diseño)
@@ -379,21 +384,43 @@ DERECHOS = [
 
 # --------------------------------------------------
 # 2b. Objetos interactivos (hotspots) de cada escena
-# Formato: (nombre del objeto, x %, y %, radio %)
+# Formato: (nombre del objeto, x %, y %, radio %, emoji provisional)
 #   x, y  = centro del objeto, en porcentaje del ancho y alto de la imagen
 #   radio = tamaño de la zona, en porcentaje del ancho de la imagen
+#   emoji = dibujo provisional que se ve mientras no subas tu ilustración
 # El orden coincide con las 3 pistas: 1) qué pasa, 2) quién se afecta, 3) qué derecho.
-# Los números de abajo son provisionales: ajústalos con el modo calibración.
+# Ajusta x, y con MODO_CALIBRACION = True cuando ya tengas tus ilustraciones.
 # --------------------------------------------------
 HOTSPOTS = {
-    0: [("La puerta", 82, 55, 9), ("La mochila del cliente", 28, 72, 8), ("El cartel de la pared", 52, 22, 8)],
-    1: [("El folleto del curso", 25, 60, 8), ("La tatuadora", 50, 50, 9), ("La nota sin intérprete", 78, 30, 8)],
-    2: [("El tablón de cartas", 22, 35, 9), ("Los tatuadores frente a la laptop", 52, 60, 9), ("El sello de la agencia", 80, 30, 8)],
-    3: [("El afiche de la vista pública", 22, 35, 9), ("Los dos tatuadores", 55, 62, 9), ("El micrófono vacío", 82, 55, 8)],
-    4: [("Los mensajes sin responder", 25, 58, 8), ("La tatuadora", 52, 50, 9), ("La puerta de la oficina", 82, 40, 9)],
-    5: [("El reloj", 22, 25, 8), ("El cuarto sin ventilación", 78, 50, 10), ("El tatuador agotado", 48, 62, 9)],
-    6: [("El cliente que se burla", 25, 55, 9), ("La tatuadora", 52, 55, 9), ("El dueño", 80, 50, 9)],
+    0: [("La puerta", 82, 55, 9, "🚪"), ("La mochila del cliente", 28, 72, 8, "🎒"), ("El cartel de la pared", 52, 22, 8, "📋")],
+    1: [("El folleto del curso", 25, 60, 8, "📄"), ("La tatuadora", 50, 50, 9, "🧑‍🎨"), ("La nota sin intérprete", 78, 30, 8, "📝")],
+    2: [("El tablón de cartas", 22, 35, 9, "✉️"), ("Los tatuadores frente a la laptop", 52, 60, 9, "💻"), ("El sello de la agencia", 80, 30, 8, "🏛️")],
+    3: [("El afiche de la vista pública", 22, 35, 9, "📢"), ("Los dos tatuadores", 55, 62, 9, "💬"), ("El micrófono vacío", 82, 55, 8, "🎤")],
+    4: [("Los mensajes sin responder", 25, 58, 8, "📱"), ("La tatuadora", 52, 50, 9, "🧑‍🎨"), ("La puerta de la oficina", 82, 40, 9, "🚪")],
+    5: [("El reloj", 22, 25, 8, "🕛"), ("El cuarto sin ventilación", 78, 50, 10, "😷"), ("El tatuador agotado", 48, 62, 9, "😩")],
+    6: [("El cliente que se burla", 25, 55, 9, "😏"), ("La tatuadora", 52, 55, 9, "🧑‍🎨"), ("El dueño", 80, 50, 9, "🤷")],
 }
+
+# Luces animadas que se superponen a TUS ilustraciones (si usas las provisionales, ya traen las suyas).
+# tipo: "neon" parpadea, "lampara" late suave. x, y, r en % de la imagen.
+LUCES_EXTERIOR = [
+    {"tipo": "neon", "x": 50, "y": 22, "r": 22, "color": "#FF3B6B"},
+    {"tipo": "lampara", "x": 12, "y": 48, "r": 16, "color": "#FFD27A"},
+]
+LUCES_ESCENA = [
+    {"tipo": "lampara", "x": 50, "y": 10, "r": 30, "color": "#FFD27A"},
+]
+
+# Logos con lettering de tatuaje: (línea pequeña de arriba, [nombre grande en 1 o 2 líneas])
+LOGOS = [
+    ("EL DERECHO A TENER", ["DERECHOS"]),
+    ("DERECHO A LA", ["EDUCACIÓN"]),
+    ("DERECHO AL ACCESO A LA", ["INFORMACIÓN"]),
+    ("DERECHO A LA", ["PARTICIPACIÓN", "POLÍTICA"]),
+    ("DERECHO AL ACCESO A LA", ["JUSTICIA"]),
+    ("DERECHO AL", ["TRABAJO"]),
+    ("DERECHO A LA", ["DIGNIDAD"]),
+]
 
 # --------------------------------------------------
 # 3. Estado de la aplicación
@@ -405,6 +432,7 @@ ESTADO_INICIAL = {
     "pistas": {},         # {indice: [pistas reveladas]}
     "decisiones": {},     # {indice: opción escogida}
     "progreso_mostrado": 0,  # cuántos derechos mostraba la barra la última vez
+    "sonido_pref": True,  # sonido activado
 }
 for clave, valor in ESTADO_INICIAL.items():
     if clave not in st.session_state:
@@ -419,45 +447,56 @@ def ir_a(pantalla):
 # --------------------------------------------------
 # 4. Estilos visuales
 # --------------------------------------------------
+if st.get_option("theme.base") == "dark":
+    st.markdown(
+        """
+<style>
+.stApp { background: radial-gradient(ellipse at 50% -10%, #2A1A1F 0%, #14110F 55%, #0B0908 100%); }
+</style>
+""",
+        unsafe_allow_html=True,
+    )
+
 st.markdown(
     """
 <style>
 .block-container { max-width: 1100px; padding-top: 1.5rem; padding-bottom: 4rem; }
 .hero {
-  padding: 2rem; border-radius: 22px; margin-bottom: 1.2rem;
+  padding: 2rem; border-radius: 22px; margin: 1rem 0 1.2rem 0; border: 2px solid #FFFFFF;
   background: linear-gradient(135deg, #14110F 0%, #3A2A24 100%); color: #FFFFFF;
 }
-.hero h1 { color: #FFFFFF; margin: 0; font-size: 3rem; line-height: 1.05; }
-.hero p { font-size: 1.15rem; line-height: 1.55; margin: 0.8rem 0 0 0; max-width: 760px; }
-.hero .sello { font-size: 0.95rem; font-weight: 700; letter-spacing: .08em; opacity: .85; }
-.placeholder {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: #F2EDE6; border: 2px dashed #8C7B6B; border-radius: 18px;
-  padding: 1.5rem; text-align: center; color: #2B2320; margin-bottom: 0.6rem;
-}
-.ph-emoji { font-size: 3.5rem; }
-.ph-text { font-size: 1.05rem; line-height: 1.5; max-width: 640px; }
+.hero h1 { color: #FFFFFF; margin: 0; font-size: 3.2rem; line-height: 1.05; font-weight: 800; letter-spacing: .02em; }
+.hero p { color: #FFFFFF; font-size: 1.15rem; line-height: 1.55; margin: 0.8rem 0 0 0; max-width: 760px; }
+.hero .sello { color: #FFFFFF; font-size: 0.95rem; font-weight: 700; letter-spacing: .08em; opacity: .85; }
 .card-derecho {
   border-radius: 18px; padding: 1.2rem; margin-bottom: 0.4rem;
-  border: 1px solid rgba(30, 40, 50, 0.12); min-height: 150px;
+  border: 3px solid #FFFFFF; min-height: 150px; box-shadow: 0 6px 16px rgba(0, 0, 0, .3);
 }
+.card-derecho.hecho { box-shadow: 0 0 0 3px #2E9E5B, 0 6px 16px rgba(0, 0, 0, .3); }
 .card-icono { font-size: 2.2rem; }
 .card-titulo { font-size: 1.2rem; font-weight: 750; margin: 0.3rem 0; }
 .card-estado { font-size: 1rem; font-weight: 650; color: #2B2320; }
 .situacion {
   background: #F7F8FA; border-left: 6px solid #304D6D; border-radius: 10px;
-  padding: 1.1rem 1.3rem; font-size: 1.1rem; line-height: 1.55; margin: 0.8rem 0 1rem 0;
-  color: #1B1B1B;
+  padding: 1.1rem 1.3rem; font-size: 1.1rem; line-height: 1.55; margin: 0.8rem 0 1rem 0; color: #1B1B1B;
+}
+.pista {
+  background: #FFF8E1; border-left: 6px solid #E0A800; border-radius: 10px;
+  padding: .8rem 1.1rem; font-size: 1.05rem; line-height: 1.5; margin: .5rem 0; color: #1B1B1B;
+  animation: aparece .45s ease-out both;
 }
 .explicacion {
   background: #EDF8F0; border-left: 6px solid #27653A; border-radius: 10px;
   padding: 1.1rem 1.3rem; font-size: 1.1rem; line-height: 1.55; margin: 1rem 0; color: #1B1B1B;
 }
-.pie { text-align: center; color: #4A525A; font-size: 0.9rem; margin-top: 3rem; }
-div[data-testid="stButton"] button { width: 100%; border-radius: 999px; min-height: 3rem; font-weight: 650; }
+.resumen { font-size: 1.1rem; line-height: 1.6; color: #1B1B1B; }
+.pie { text-align: center; opacity: .75; font-size: 0.9rem; margin-top: 3rem; }
+div[data-testid="stButton"] button, a[data-testid^="stBaseLinkButton"] {
+  width: 100%; border-radius: 999px; min-height: 3rem; font-weight: 650;
+}
 @keyframes aparece { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .card-derecho, .situacion, .explicacion, .hero { animation: aparece .5s ease-out both; }
-@media (prefers-reduced-motion: reduce) { .card-derecho, .situacion, .explicacion, .hero { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .card-derecho, .situacion, .explicacion, .hero, .pista { animation: none; } }
 @media (max-width: 700px) {
   .hero h1 { font-size: 2.1rem; }
   .hero { padding: 1.3rem; }
@@ -477,120 +516,92 @@ def bloque(html):
     st.markdown(limpio, unsafe_allow_html=True)
 
 
-def mostrar_imagen(archivo, alt, emoji, altura=300, gris=False, ancho=None):
-    """Muestra la imagen si existe en imagenes/; si no, un marcador con su descripción.
-    gris=True la convierte a blanco y negro (se usa con los logos)."""
+def ruta_imagen(archivo):
+    """Ruta de una ilustración si existe en componente_juego/imagenes/; si no, None."""
     ruta = os.path.join(CARPETA_IMG, archivo)
-    if os.path.exists(ruta):
-        img = Image.open(ruta)
-        if gris:
-            img = img.convert("RGBA")
-            fondo = Image.new("RGBA", img.size, (255, 255, 255, 255))
-            fondo.alpha_composite(img)
-            img = ImageOps.autocontrast(fondo.convert("L"))
-        opciones = {"width": ancho} if ancho else {}
-        st.image(img, caption=alt, **opciones)
+    return ruta if os.path.exists(ruta) else None
+
+
+def proporcion_de(ruta):
+    """Ancho/alto de la imagen (16/9 si todavía no hay imagen)."""
+    if not ruta:
+        return 16 / 9
+    with Image.open(ruta) as im:
+        return im.width / im.height
+
+
+def mostrar_escena(*, clave, modo, alt, archivo, hotspots=None, encontrados=None,
+                   ayuda=False, acento="#7A1F2B", neon="", luces=None):
+    """Dibuja la escena animada (fachada o interior). Devuelve el objeto tocado, si lo hubo."""
+    ruta = ruta_imagen(archivo)
+    return escena_componente(
+        modo=modo,
+        alt=alt,
+        imagen=f"imagenes/{archivo}" if ruta else None,
+        proporcion=proporcion_de(ruta),
+        hotspots=[
+            {"k": k, "nombre": h[0], "x": h[1], "y": h[2], "r": h[3], "emoji": h[4]}
+            for k, h in enumerate(hotspots or [])
+        ],
+        encontrados=list(encontrados or []),
+        ayuda=ayuda,
+        sonido=st.session_state.sonido_pref,
+        calibracion=MODO_CALIBRACION and modo != "exterior",
+        acento=acento,
+        neon=neon,
+        luces=luces or [],
+        key=clave,
+        default=None,
+    )
+
+
+def mostrar_logo(i):
+    """Logo del derecho: tu archivo logo_N.png (sobre tarjeta blanca) o, si no hay, lettering de tatuaje."""
+    ruta = ruta_imagen(f"logo_{i + 1}.png")
+    if ruta:
+        # El logo se pasa a blanco y negro y se coloca sobre una tarjeta blanca: así nunca desaparece sobre fondo oscuro.
+        from PIL import ImageOps
+        logo = Image.open(ruta).convert("RGBA")
+        sobre_blanco = Image.new("RGBA", logo.size, (255, 255, 255, 255))
+        sobre_blanco.alpha_composite(logo)
+        gris = ImageOps.autocontrast(sobre_blanco.convert("L"))
+        if gris.getextrema()[0] > 235:  # logo blanco sobre transparente: se invierte
+            sobre_negro = Image.new("RGBA", logo.size, (0, 0, 0, 255))
+            sobre_negro.alpha_composite(logo)
+            gris = ImageOps.invert(ImageOps.autocontrast(sobre_negro.convert("L")))
+        margen = max(24, gris.width // 12)
+        tarjeta = Image.new("RGB", (gris.width + 2 * margen, gris.height + 2 * margen), "white")
+        tarjeta.paste(gris, (margen, margen))
+        st.image(tarjeta, width=360, caption=f"Logo: {DERECHOS[i]['nombre']}")
     else:
-        bloque(
-            f"""
-            <div class="placeholder" role="img" aria-label="{alt}" style="min-height:{altura}px;">
-            <div class="ph-emoji">{emoji}</div>
-            <div class="ph-text">{alt}</div>
-            </div>
-            """
+        prefijo, lineas = LOGOS[i]
+        logo_componente(
+            prefijo=prefijo, lineas=lineas,
+            descripcion=f"Logo en lettering de tatuaje: {DERECHOS[i]['nombre']}",
+            key=f"logo_{i}", default=None,
         )
 
 
-# Barra de progreso animada: una línea de stencil que se va tatuando con tinta
-# mientras la máquina avanza. Es SVG + SMIL (sin librerías externas).
-PLANTILLA_PROGRESO = """<!DOCTYPE html>
-<html><head><meta charset="utf-8">
-<style>
-html, body { margin: 0; background: transparent; font-family: Arial, Helvetica, sans-serif; }
-.texto { font-size: 17px; font-weight: 700; color: #1B1B1B; margin: 0 0 0 6px; }
-svg { width: 100%; height: auto; display: block; }
-@keyframes zumbido { 0% { transform: translate(0,0); } 25% { transform: translate(-1px,.7px); }
-  50% { transform: translate(1px,-.7px); } 75% { transform: translate(-.7px,-.7px); } 100% { transform: translate(0,0); } }
-.zumbido { animation: zumbido .07s linear __VIBRACIONES__; }
-</style></head>
-<body>
-<div class="texto">Progreso: __HECHOS__ de __TOTAL__ derechos</div>
-<svg viewBox="0 -30 800 150" role="img" aria-label="Progreso: __HECHOS__ de __TOTAL__ derechos">
-<title>Progreso: __HECHOS__ de __TOTAL__ derechos</title>
-<path id="stencil" d="M 20 70 C 120 30, 180 110, 280 70 S 440 30, 540 70 S 700 110, 780 70"
- fill="none" stroke="#8E7CC3" stroke-width="5" stroke-dasharray="3 10" stroke-linecap="round" opacity="0.85"/>
-<path id="tinta" d="M 20 70 C 120 30, 180 110, 280 70 S 440 30, 540 70 S 700 110, 780 70"
- pathLength="100" fill="none" stroke="#111" stroke-width="7" stroke-dasharray="100 100"
- stroke-dashoffset="__OFF_A__">
- <animate attributeName="stroke-dashoffset" from="__OFF_A__" to="__OFF_B__" dur="__DUR__s" fill="freeze"/>
-</path>
-<g id="puntos"></g>
-<g id="maquina">
- <animateMotion dur="__DUR__s" fill="freeze" rotate="0" calcMode="linear"
-  keyPoints="__ANTES__;__AHORA__" keyTimes="0;1">
-  <mpath href="#stencil"/>
- </animateMotion>
- <g class="zumbido">
-  <line x1="0" y1="0" x2="0" y2="-12" stroke="#444" stroke-width="2"/>
-  <path d="M -4 -12 L 4 -12 L 6 -34 L -6 -34 Z" fill="#D9D9D9" stroke="#222" stroke-width="2"/>
-  <rect x="-11" y="-58" width="22" height="26" rx="5" fill="#B3261E" stroke="#222" stroke-width="2"/>
-  <rect x="-3" y="-64" width="6" height="8" fill="#222"/>
- </g>
-</g>
-</svg>
-<script>
-const ANTES = __ANTES__, AHORA = __AHORA__, TOTAL = __TOTAL__;
-let DUR = __DUR__;
-if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  DUR = 0.01;
-  document.querySelectorAll('animate, animateMotion').forEach(a => a.setAttribute('dur', '0.01s'));
-}
-const stencil = document.getElementById('stencil');
-const largo = stencil.getTotalLength();
-const grupo = document.getElementById('puntos');
-for (let k = 1; k <= TOTAL; k++) {
-  const t = k / TOTAL;
-  const p = stencil.getPointAtLength(largo * t);
-  const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); c.setAttribute('r', 8);
-  c.setAttribute('stroke', '#111'); c.setAttribute('stroke-width', 3); c.setAttribute('fill', '#fff');
-  grupo.appendChild(c);
-  if (t <= ANTES + 1e-9) { c.setAttribute('fill', '#111'); }
-  else if (t <= AHORA + 1e-9) {
-    setTimeout(() => c.setAttribute('fill', '#111'), ((t - ANTES) / (AHORA - ANTES)) * DUR * 1000);
-  }
-}
-</script>
-</body></html>"""
-
-
 def barra_progreso():
-    """Dibuja la barra animada: avanza desde donde estaba la última vez hasta el progreso actual."""
+    """Barra animada: una máquina de tatuar pasa sobre un stencil y lo va dejando en tinta."""
     hechos = len(st.session_state.completados)
-    antes = st.session_state.get("progreso_mostrado", 0)
-    cambio = hechos != antes
-    dur = 1.8 if cambio else 0.01
-    html = (
-        PLANTILLA_PROGRESO
-        .replace("__HECHOS__", str(hechos))
-        .replace("__TOTAL__", str(TOTAL))
-        .replace("__ANTES__", f"{antes / TOTAL:.4f}")
-        .replace("__AHORA__", f"{hechos / TOTAL:.4f}")
-        .replace("__OFF_A__", f"{100 * (1 - antes / TOTAL):.2f}")
-        .replace("__OFF_B__", f"{100 * (1 - hechos / TOTAL):.2f}")
-        .replace("__DUR__", f"{dur}")
-        .replace("__VIBRACIONES__", str(int(dur / 0.07) + 1 if cambio else 0))
+    antes = st.session_state.progreso_mostrado
+    progreso_componente(
+        total=TOTAL, hechos=hechos, antes=antes,
+        sonido=st.session_state.sonido_pref,
+        key="progreso", default=None,
     )
-    components.html(html, height=150)
     st.session_state.progreso_mostrado = hechos
 
 
 def barra_superior():
-    """Botón de inicio y barra de progreso, presentes en todas las pantallas internas."""
+    """Inicio, sonido y barra de progreso: presentes en todas las pantallas internas."""
     col_inicio, col_progreso = st.columns([1, 3])
     with col_inicio:
         if st.button("🏠 Inicio", key="btn_inicio"):
             ir_a("home")
+        st.session_state.sonido_pref = st.toggle(
+            "🔊 Sonido", value=st.session_state.sonido_pref, key="w_sonido")
     with col_progreso:
         barra_progreso()
 
@@ -600,7 +611,7 @@ def pie_de_pagina():
         """
         <div class="pie">
         Contenido basado en la serie «Derechos. Son tuyos. Defiéndelos.» de Espacios Abiertos
-        y el Centro de Periodismo Investigativo. Logos y materiales pertenecen a sus autores.
+        y el Centro de Periodismo Investigativo. Materiales pertenecen a sus autores.
         Esta aplicación no recopila ni guarda datos personales.
         </div>
         """
@@ -611,11 +622,10 @@ def pie_de_pagina():
 # 6. Pantallas
 # --------------------------------------------------
 def pantalla_home():
-    mostrar_imagen(
-        "exterior_shop.png",
-        "Ilustración de la fachada de un tattoo shop con un letrero luminoso y la puerta abierta.",
-        "🏚️",
-        altura=360,
+    mostrar_escena(
+        clave="exterior", modo="exterior", archivo="exterior_shop.png",
+        alt="Ilustración de la fachada de un tattoo shop de noche, con el letrero de neón «Bajo la piel» y la puerta abierta.",
+        neon="BAJO LA PIEL", luces=LUCES_EXTERIOR,
     )
     bloque(
         """
@@ -633,6 +643,8 @@ def pantalla_home():
             ir_a("selector")
     with col2:
         st.link_button("📖 Sobre el proyecto", URL_PROYECTO)
+    st.session_state.sonido_pref = st.toggle(
+        "🔊 Sonido", value=st.session_state.sonido_pref, key="w_sonido_home")
     if URL_APP:
         st.caption("Comparte el juego copiando este enlace:")
         st.code(URL_APP, language=None)
@@ -650,7 +662,7 @@ def pantalla_selector():
             estado = "✓ Completado" if hecho else "Pendiente"
             bloque(
                 f"""
-                <div class="card-derecho" style="background:{d['fondo']}; border-top:6px solid {d['acento']};">
+                <div class="card-derecho{' hecho' if hecho else ''}" style="background:{d['fondo']}; border-top:6px solid {d['acento']};">
                 <div class="card-icono">{d['icono']}</div>
                 <div class="card-titulo" style="color:{d['acento']};">{i + 1}. {d['nombre']}</div>
                 <div class="card-estado">{estado}</div>
@@ -678,54 +690,6 @@ def dialogo_decision(i):
             st.rerun()  # cierra la ventana
 
 
-def sin_tildes(texto):
-    """La fuente por defecto de Pillow no dibuja tildes; solo se usa en el lienzo provisional."""
-    return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
-
-
-def fuente(tamano):
-    try:
-        return ImageFont.load_default(size=tamano)
-    except TypeError:
-        return ImageFont.load_default()
-
-
-def cargar_escena(i):
-    """Abre imagenes/escena_N.png; si no existe, crea un lienzo provisional."""
-    ruta = os.path.join(CARPETA_IMG, f"escena_{i + 1}.png")
-    real = os.path.exists(ruta)
-    if real:
-        img = Image.open(ruta).convert("RGB")
-    else:
-        img = Image.new("RGB", (1200, 675), "#F2EDE6")
-        d = ImageDraw.Draw(img)
-        d.rectangle([6, 6, 1193, 668], outline="#8C7B6B", width=4)
-        d.text((40, 30), f"Escena {i + 1}: aqui ira tu ilustracion (imagenes/escena_{i + 1}.png)",
-               fill="#2B2320", font=fuente(26))
-    if img.width > 1200:
-        img = img.resize((1200, int(img.height * 1200 / img.width)))
-    return img, real
-
-
-def dibujar_marcas(img, i, reveladas, ayuda, real):
-    """Dibuja ✓ en los objetos encontrados y, si hay ayuda, marcas en los pendientes."""
-    d = ImageDraw.Draw(img, "RGBA")
-    w, h = img.size
-    for k, (nombre, x, y, r) in enumerate(HOTSPOTS[i]):
-        cx, cy, rad = x / 100 * w, y / 100 * h, r / 100 * w
-        caja = [cx - rad, cy - rad, cx + rad, cy + rad]
-        if k in reveladas:
-            d.ellipse(caja, outline=(39, 101, 58, 255), width=6, fill=(39, 101, 58, 90))
-            d.line([(cx - rad * 0.4, cy), (cx - rad * 0.1, cy + rad * 0.4), (cx + rad * 0.45, cy - rad * 0.4)],
-                   fill=(255, 255, 255, 255), width=8)
-        elif ayuda or not real:
-            d.ellipse(caja, outline=(255, 200, 0, 255), width=5, fill=(255, 200, 0, 60))
-            d.text((cx, cy), "?", fill=(40, 30, 0, 255), font=fuente(int(rad * 1.2)), anchor="mm")
-            if not real:
-                d.text((cx, cy + rad + 14), sin_tildes(nombre), fill=(43, 35, 32, 255), font=fuente(20), anchor="mm")
-    return img
-
-
 def pantalla_escena():
     i = st.session_state.actual
     d = DERECHOS[i]
@@ -734,59 +698,26 @@ def pantalla_escena():
     bloque(f'<div class="situacion">{d["escena"]}</div>')
 
     reveladas = st.session_state.pistas.setdefault(i, [])
-    st.markdown("### Toca los objetos de la escena para descubrir las pistas")
+    st.markdown("### Toca los objetos de la escena para descubrir las 3 pistas")
     ayuda = st.checkbox("💡 Mostrar ayuda (marca los objetos pendientes)", key=f"ayuda_{i}")
 
-    img, real = cargar_escena(i)
-    img = dibujar_marcas(img, i, reveladas, ayuda, real)
-    click = None
-    if HAY_CLICK:
-        try:
-            click = streamlit_image_coordinates(img, key=f"img_{i}", use_column_width=True)
-        except TypeError:
-            click = streamlit_image_coordinates(img, key=f"img_{i}")
-    else:
-        st.image(img)
-        st.warning(
-            "No se cargó la librería de clic sobre la imagen (revisa requirements.txt). "
-            "Mientras tanto, usa estos botones."
-        )
-        for k, (nombre, _x, _y, _r) in enumerate(HOTSPOTS[i]):
-            if st.button(f"🔎 {nombre}", key=f"obj_{i}_{k}"):
-                if k not in reveladas:
-                    reveladas.append(k)
-    st.caption(d["alt"])
-
-    px = py = None
-    if click:
-        px = click["x"] / click["width"] * 100
-        py = click["y"] / click["height"] * 100
-        if st.session_state.get(f"ultimo_click_{i}") != click["unix_time"]:
-            st.session_state[f"ultimo_click_{i}"] = click["unix_time"]
-            w, h = img.size
-            for k, (nombre, x, y, r) in enumerate(HOTSPOTS[i]):
-                dx = (px - x) / 100 * w
-                dy = (py - y) / 100 * h
-                if dx * dx + dy * dy <= (r / 100 * w) ** 2:
-                    if k not in reveladas:
-                        reveladas.append(k)
-                    st.rerun()  # redibuja la imagen con la marca ✓
-            else:
-                st.caption("🔎 Ahí no hay nada. Sigue buscando.")
+    toque = mostrar_escena(
+        clave=f"escena_{i}", modo="escena", archivo=f"escena_{i + 1}.png", alt=d["alt"],
+        hotspots=HOTSPOTS[i], encontrados=reveladas, ayuda=ayuda,
+        acento=d["acento"], luces=LUCES_ESCENA,
+    )
+    # El componente avisa cuando se toca un objeto: se guarda la pista y se redibuja con su ✓
+    if toque and st.session_state.get(f"ultimo_toque_{i}") != toque["t"]:
+        st.session_state[f"ultimo_toque_{i}"] = toque["t"]
+        if toque["k"] not in reveladas:
+            reveladas.append(toque["k"])
+        st.rerun()
 
     st.markdown(f"**Pistas encontradas: {len(reveladas)} de 3**")
     for k in sorted(reveladas):
         icono, titulo, texto = d["pistas"][k]
         nombre = HOTSPOTS[i][k][0]
-        st.info(f"{icono} **{titulo}** · _{nombre}_\n\n{texto}")
-
-    if MODO_CALIBRACION:
-        with st.expander("🛠️ Modo calibración (solo para quien diseña)"):
-            st.write("Toca el centro de cada objeto en la imagen y copia estos valores en HOTSPOTS.")
-            if px is not None:
-                st.code(f"x = {px:.0f}, y = {py:.0f}", language=None)
-            else:
-                st.caption("Aún no has tocado la imagen.")
+        bloque(f'<div class="pista"><b>{icono} {titulo}</b> · <i>{nombre}</i><br>{texto}</div>')
 
     decision = st.session_state.decisiones.get(i)
     if decision is None:
@@ -811,19 +742,12 @@ def pantalla_conoce():
     d = DERECHOS[i]
     barra_superior()
     st.markdown("## Conoce el derecho")
-    mostrar_imagen(
-        f"logo_{i + 1}.png",
-        f"Logo del derecho: {d['nombre']}, de la serie Derechos. Son tuyos. Defiéndelos.",
-        d["icono"],
-        altura=160,
-        gris=True,
-        ancho=280,
-    )
+    mostrar_logo(i)
     bloque(
         f"""
         <div class="card-derecho" style="background:{d['fondo']}; border-top:6px solid {d['acento']};">
         <div class="card-titulo" style="color:{d['acento']};">{d['nombre']}</div>
-        <div style="font-size:1.1rem; line-height:1.6; color:#1B1B1B;">{d['resumen']}</div>
+        <div class="resumen">{d['resumen']}</div>
         </div>
         """
     )
@@ -866,8 +790,9 @@ def pantalla_final():
     with col2:
         if st.button("🔄 Jugar de nuevo", key="btn_reiniciar"):
             for clave, valor in ESTADO_INICIAL.items():
+                if clave in ("sonido_pref", "pantalla"):
+                    continue
                 st.session_state[clave] = type(valor)() if isinstance(valor, (list, dict)) else valor
-            st.session_state.progreso_mostrado = 0
             st.session_state.pantalla = "selector"
             st.rerun()
     if URL_APP:
