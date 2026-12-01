@@ -597,7 +597,7 @@ def proporcion_de(ruta):
 
 
 def mostrar_escena(*, clave, modo, alt, nombre, hotspots=None, encontrados=None,
-                   ayuda=False, neon="", luces=None):
+                   ayuda=False, neon="", luces=None, puerta=False):
     """Dibuja la escena animada (fachada o interior). Devuelve el objeto tocado, si lo hubo."""
     ruta = ruta_imagen(nombre)
     return escena_componente(
@@ -614,6 +614,7 @@ def mostrar_escena(*, clave, modo, alt, nombre, hotspots=None, encontrados=None,
         sonido=st.session_state.sonido_pref,
         calibracion=MODO_CALIBRACION and modo != "exterior",
         neon=neon,
+        puerta=puerta,
         luces=luces or [],
         key=clave,
         default=None,
@@ -713,28 +714,26 @@ def pie_de_pagina():
 # 6. Pantallas
 # --------------------------------------------------
 def pantalla_home():
-    mostrar_escena(
+    entrada = mostrar_escena(
         clave="exterior", modo="exterior", nombre="exterior_shop",
         alt="Ilustración en blanco y negro de la fachada de un tattoo shop de noche, con el letrero «Bajo la piel» y la puerta abierta.",
-        neon="BAJO LA PIEL", luces=LUCES_EXTERIOR,
+        neon="BAJO LA PIEL", luces=LUCES_EXTERIOR, puerta=True,
     )
+    if entrada and st.session_state.get("ultimo_entrar") != entrada.get("t"):
+        st.session_state.ultimo_entrar = entrada.get("t")
+        ir_a("selector")
     bloque(
         """
         <div class="hero">
         <div class="sello">JUEGO EDUCATIVO</div>
         <h1>Bajo la piel</h1>
         <div class="adorno">✦ ✦ ✦</div>
-        <p>Entra al estudio, mira lo que pasa y descubre qué derechos están en juego
+        <p>Toca la puerta del estudio, mira lo que pasa y descubre qué derechos están en juego
         en el día a día de quienes tatúan.</p>
         </div>
         """
     )
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("Empezar", type="primary", key="btn_empezar"):
-            ir_a("selector")
-    with col2:
-        st.link_button("Sobre el proyecto", URL_PROYECTO)
+    st.link_button("Sobre el proyecto", URL_PROYECTO)
     st.session_state.sonido_pref = st.toggle(
         "Sonido", value=st.session_state.sonido_pref, key="w_sonido_home")
     if URL_APP:
@@ -970,6 +969,14 @@ HTML_JUEGO = r"""<!DOCTYPE html>
            padding: 8px 18px; border-radius: 999px; font-weight: 800; font-size: 15px; opacity: 0; transition: opacity .25s;
            border: 3px solid #000; pointer-events: none; max-width: 90%; text-align: center; }
   #aviso.visible { opacity: 1; }
+  #entrar { display: none; position: absolute; left: 51.25%; top: 86%; transform: translate(-50%, -50%); z-index: 5; cursor: pointer;
+            background: #000; color: #FFF; border: 4px solid #FFF; border-radius: 14px; padding: .45em 1.1em .35em 1.1em;
+            font: 700 clamp(18px, 3.4vw, 38px) 'Oswald', Arial, sans-serif; letter-spacing: .16em; box-shadow: 0 7px 0 #FFFFFF99, 0 0 0 4px #000;
+            animation: entrarlat 1.6s ease-in-out infinite; }
+  #entrar:hover, #entrar:focus-visible { background: #FFF; color: #000; border-color: #000; outline: none; }
+  #entrar span { display: inline-block; animation: flecha 1s ease-in-out infinite; }
+  @keyframes entrarlat { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.06); } }
+  @keyframes flecha { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(8px); } }
   #coord { position: absolute; left: 10px; top: 10px; display: none; background: #000; color: #FFF; font-size: 15px;
            font-weight: 700; padding: 4px 10px; border-radius: 8px; pointer-events: none; }
 
@@ -988,7 +995,7 @@ HTML_JUEGO = r"""<!DOCTYPE html>
   @keyframes pop { 0% { transform: translate(-50%, -50%) scale(.4); } 70% { transform: translate(-50%, -50%) scale(1.25); } 100% { transform: translate(-50%, -50%) scale(1); } }
 
   @media (prefers-reduced-motion: reduce) {
-    #mundo, .luz, .neonparp, .estrella, .farol, .gato, .prop, .zona.ayuda, .zona.nuevo { animation: none !important; }
+    #mundo, #entrar, #entrar span, .luz, .neonparp, .estrella, .farol, .gato, .prop, .zona.ayuda, .zona.nuevo { animation: none !important; }
   }
 </style>
 </head>
@@ -1005,6 +1012,7 @@ HTML_JUEGO = r"""<!DOCTYPE html>
   <div id="vineta"></div>
   <div id="coord"></div>
   <div id="aviso" role="status" aria-live="polite"></div>
+  <button id="entrar" type="button">ENTRAR <span>▸</span></button>
 </div>
 
 <script>
@@ -1103,35 +1111,63 @@ const DEFS = '<defs>' +
   '<linearGradient id="cono" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".30"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>' +
   '</defs>';
 
+/* Emblemas de flash tradicional para las vitrinas (caja 200 x 170) */
+const TR = 'stroke="#000" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"';
+const FLASH_CORAZON =
+  '<path d="M100 156 C16 100 24 34 68 34 C88 34 100 46 100 60 C100 46 112 34 132 34 C176 34 184 100 100 156 Z" fill="#FFF" ' + TR + '/>' +
+  '<path d="M44 58 C34 84 48 112 82 138" fill="none" stroke="#000" stroke-width="10" stroke-linecap="round"/>' +
+  '<circle cx="100" cy="8" r="9" fill="#000"/><rect x="95" y="14" width="10" height="20" fill="#000"/>' +
+  '<rect x="62" y="30" width="76" height="13" rx="6" fill="#000" stroke="#FFF" stroke-width="3"/>' +
+  '<path d="M87 44 L113 44 L100 166 Z" fill="#000" stroke="#FFF" stroke-width="3" stroke-linejoin="round"/><path d="M100 52 V146" stroke="#FFF" stroke-width="3"/>';
+const FLASH_ROSA =
+  '<path d="M100 108 V162" stroke="#000" stroke-width="10" stroke-linecap="round"/>' +
+  '<path d="M100 134 C132 114 160 124 164 142 C138 154 112 150 100 134 Z" fill="#000"/>' +
+  '<path d="M100 146 C72 128 46 138 40 154 C64 166 90 162 100 146 Z" fill="#000"/>' +
+  '<circle cx="100" cy="62" r="46" fill="#FFF" ' + TR + '/>' +
+  '<path d="M100 24 C136 24 146 62 118 76 C94 88 70 68 84 48 C94 36 112 42 110 58" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>' +
+  '<path d="M60 58 C56 88 78 104 100 102 M140 58 C144 88 122 104 100 102" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>';
+
 function arteExterior(neon) {
   const r = azar(7);
   let estrellas = "";
-  for (let n = 0; n < 16; n++) estrellas += estrella4(Math.round(40 + r() * 1520), Math.round(30 + r() * 170), 8 + Math.round(r() * 8));
-  let ciudad = "";
-  for (let n = 0; n < 11; n++) {
-    const x = n * 150 - 20, h = 140 + Math.round(r() * 160);
-    ciudad += '<rect x="' + x + '" y="' + (800 - h) + '" width="140" height="' + h + '" fill="url(#puntos)" stroke="#000" stroke-width="5"/>';
+  for (let n = 0; n < 14; n++) estrellas += estrella4(Math.round(40 + r() * 1520), Math.round(30 + r() * 150), 9 + Math.round(r() * 8));
+  /* rayos de fondo, como en una hoja de flash */
+  let rayos = "";
+  for (let n = 0; n < 24; n += 2) {
+    const a1 = n * Math.PI / 12, a2 = (n + 1) * Math.PI / 12;
+    rayos += '<polygon points="800,540 ' + Math.round(800 + 1500 * Math.cos(a1)) + ',' + Math.round(540 + 1500 * Math.sin(a1)) + ' ' +
+             Math.round(800 + 1500 * Math.cos(a2)) + ',' + Math.round(540 + 1500 * Math.sin(a2)) + '" fill="#E6E1D4"/>';
+  }
+  /* toldo a rayas con festón */
+  let toldo = "";
+  for (let k = 0; k < 14; k++) {
+    const x = 310 + k * 70, c = k % 2 ? "#FFF" : "#000";
+    toldo += '<rect x="' + x + '" y="446" width="70" height="46" fill="' + c + '"/><circle cx="' + (x + 35) + '" cy="492" r="35" fill="' + c + '" stroke="#000" stroke-width="6"/>';
   }
   return DEFS +
-  '<rect width="1600" height="900" fill="#F4F1EA"/>' + estrellas +
-  '<circle cx="1380" cy="130" r="64" fill="#FFF" stroke="#000" stroke-width="7"/><circle cx="1408" cy="114" r="56" fill="#F4F1EA"/>' +
-  ciudad +
-  /* edificio del local */
-  '<rect x="300" y="230" width="1000" height="570" fill="url(#ladrillo)" stroke="#000" stroke-width="9"/>' +
-  '<rect x="276" y="196" width="1048" height="44" fill="#000"/>' +
-  /* letrero */
-  '<rect x="440" y="266" width="720" height="180" rx="22" fill="#000" stroke="#000" stroke-width="6"/>' +
-  '<rect x="458" y="284" width="684" height="144" rx="12" fill="none" stroke="#FFF" stroke-width="3" stroke-dasharray="14 10"/>' +
-  '<text class="neonparp" x="800" y="394" text-anchor="middle" font-family="\'Pirata One\',\'UnifrakturCook\',Georgia,serif" font-size="118" fill="#FFF" textLength="600" lengthAdjust="spacingAndGlyphs">' + (neon || "BAJO LA PIEL") + '</text>' +
-  /* vitrinas con flash */
-  '<rect x="350" y="486" width="350" height="240" rx="10" fill="url(#rayas)" stroke="#000" stroke-width="9"/><rect x="366" y="502" width="318" height="208" fill="#FFF" stroke="#000" stroke-width="4"/>' +
-  iconoEn("corazon", 380, 540, 120) + iconoEn("ancla", 540, 540, 120) + iconoEn("estrella", 460, 506, 70) +
-  '<rect x="900" y="486" width="350" height="240" rx="10" fill="url(#rayas)" stroke="#000" stroke-width="9"/><rect x="916" y="502" width="318" height="208" fill="#FFF" stroke="#000" stroke-width="4"/>' +
-  iconoEn("daga", 930, 540, 120) + iconoEn("rosa", 1090, 540, 120) + iconoEn("calavera", 1010, 506, 70) +
-  /* puerta */
-  '<rect x="740" y="480" width="160" height="322" rx="8" fill="#000"/><rect x="760" y="504" width="120" height="170" fill="#FFF"/><path d="M760 540 H880 M760 604 H880" stroke="#000" stroke-width="4"/>' +
-  '<circle cx="866" cy="716" r="9" fill="#FFF"/>' +
-  '<g class="neonparp"><rect x="766" y="448" width="108" height="34" rx="8" fill="#FFF" stroke="#000" stroke-width="5"/><text x="820" y="473" font-size="21" font-weight="900" text-anchor="middle" fill="#000" font-family="Arial">ABIERTO</text></g>' +
+  '<rect width="1600" height="900" fill="#F4F1EA"/>' + rayos + estrellas +
+  /* fachada */
+  '<rect x="300" y="250" width="1000" height="550" fill="url(#ladrillo)" stroke="#000" stroke-width="12"/>' +
+  '<rect x="268" y="212" width="1064" height="48" fill="#000"/><line x1="290" y1="236" x2="1310" y2="236" stroke="#FFF" stroke-width="3" stroke-dasharray="16 10"/>' +
+  /* letrero en cinta */
+  '<polygon points="360,300 450,280 450,420 360,440 396,370" fill="#FFF" stroke="#000" stroke-width="8" stroke-linejoin="round"/>' +
+  '<polygon points="1240,300 1150,280 1150,420 1240,440 1204,370" fill="#FFF" stroke="#000" stroke-width="8" stroke-linejoin="round"/>' +
+  '<path d="M440 290 Q620 258 800 290 T1160 290 L1160 418 Q980 450 800 418 T440 418 Z" fill="#000" stroke="#000" stroke-width="8" stroke-linejoin="round"/>' +
+  '<polygon points="450,420 450,380 410,404" fill="#555"/><polygon points="1150,420 1150,380 1190,404" fill="#555"/>' +
+  '<text class="neonparp" x="800" y="388" text-anchor="middle" font-family="\'Pirata One\',\'UnifrakturCook\',Georgia,serif" font-size="118" fill="#FFF" textLength="600" lengthAdjust="spacingAndGlyphs">' + (neon || "BAJO LA PIEL") + '</text>' +
+  estrella4(404, 252, 14) + estrella4(1196, 252, 14) +
+  toldo +
+  /* vitrinas con flash tradicional */
+  '<rect x="350" y="530" width="350" height="226" rx="8" fill="#FFF" stroke="#000" stroke-width="10"/><rect x="364" y="544" width="322" height="198" rx="4" fill="none" stroke="#000" stroke-width="3" stroke-dasharray="10 8"/>' +
+  '<g transform="translate(450 552) scale(.95)">' + FLASH_CORAZON + '</g>' + estrella4(388, 580, 13) + estrella4(662, 700, 13) +
+  '<rect x="900" y="530" width="350" height="226" rx="8" fill="#FFF" stroke="#000" stroke-width="10"/><rect x="914" y="544" width="322" height="198" rx="4" fill="none" stroke="#000" stroke-width="3" stroke-dasharray="10 8"/>' +
+  '<g transform="translate(975 552) scale(.95)">' + FLASH_ROSA + '</g>' + estrella4(938, 580, 13) + estrella4(1212, 700, 13) +
+  '<rect x="338" y="756" width="374" height="16" fill="#000"/><rect x="888" y="756" width="374" height="16" fill="#000"/>' +
+  /* puerta con ventana de arco */
+  '<rect x="740" y="522" width="160" height="280" rx="8" fill="#000"/>' +
+  '<path d="M762 690 V600 Q762 548 820 548 Q878 548 878 600 V690 Z" fill="#FFF"/><path d="M820 548 V690 M762 620 H878" stroke="#000" stroke-width="5"/>' +
+  '<circle cx="868" cy="740" r="9" fill="#FFF"/>' +
+  '<g class="neonparp"><rect x="768" y="704" width="104" height="30" rx="6" fill="#FFF"/><text x="820" y="726" font-size="19" font-weight="900" text-anchor="middle" fill="#000" font-family="Arial">ABIERTO</text></g>' +
   /* calle */
   '<rect y="800" width="1600" height="100" fill="url(#rayas)"/><rect y="796" width="1600" height="12" fill="#000"/>' +
   /* farol */
@@ -1250,6 +1286,7 @@ function dibujar() {
       arte.innerHTML = a.modo === "exterior" ? arteExterior(a.neon) : arteInterior();
     }
   }
+  entrar.style.display = (a.modo === "exterior" && a.puerta) ? "block" : "none";
   dibujarProps(a.hotspots, hayImagen);
   dibujarLuces(hayImagen ? a.luces : []);
   marco.classList.toggle("modo-calibracion", !!a.calibracion);
@@ -1269,6 +1306,12 @@ function activar(k) {
   enviar("streamlit:setComponentValue", { value: { k: k, t: Date.now() }, dataType: "json" });
 }
 
+const entrar = document.getElementById("entrar");
+entrar.addEventListener("click", function () {
+  tonoEntrar();
+  enviar("streamlit:setComponentValue", { value: { k: "entrar", t: Date.now() }, dataType: "json" });
+});
+function tonoEntrar() { if (args && args.sonido) { tono(330, 330, 0.12, "sine", 0.12, 0); tono(494, 494, 0.12, "sine", 0.12, 0.1); tono(659, 659, 0.22, "sine", 0.12, 0.2); } }
 mundo.addEventListener("click", function (ev) {
   if (!args) return;
   const r = mundo.getBoundingClientRect();
@@ -1714,39 +1757,42 @@ function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 /* ---------- El logo completo: marco, emblema, cinta con el nombre en lettering ---------- */
 function logoSVG(i, compacto, propio) {
   const pref = LOGOS[i][0], lineas = LOGOS[i][1], dos = lineas.length > 1;
-  const extra = propio ? 84 : 0;
-  const alto = (compacto ? 352 : 404) + extra;
+  const alto = compacto ? 478 : 524;
+  const dy = -150;   /* la cinta con el lettering va ENCIMA del logo */
   const mitad = Math.min(250, pref.length * 8.6 + 18);
   const lin = (320 - mitad - 96) > 20
     ? '<line x1="96" y1="50" x2="' + (320 - mitad) + '" y2="50" stroke="#000" stroke-width="3"/><line x1="' + (320 + mitad) + '" y1="50" x2="544" y2="50" stroke="#000" stroke-width="3"/>' : "";
   let nombre = "";
   lineas.forEach(function (l, n) {
     const tam = dos ? 42 : 80;
-    const y = dos ? (n === 0 ? 291 : 327) : 320;
+    const y = (dos ? (n === 0 ? 291 : 327) : 320) + dy;
     const ancho = Math.min(420, l.length * tam * 0.5);
     nombre += '<text x="323" y="' + (y + 3) + '" text-anchor="middle" font-family="\'Pirata One\',\'UnifrakturCook\',Georgia,serif" font-size="' + tam + '" fill="#9A9A9A" textLength="' + ancho + '" lengthAdjust="spacingAndGlyphs">' + esc(l) + '</text>' +
               '<text x="320" y="' + y + '" text-anchor="middle" font-family="\'Pirata One\',\'UnifrakturCook\',Georgia,serif" font-size="' + tam + '" fill="#000" textLength="' + ancho + '" lengthAdjust="spacingAndGlyphs">' + esc(l) + '</text>';
   });
   const barra = compacto ? "" :
-    '<rect x="70" y="356" width="500" height="34" rx="8" fill="#000"/>' +
-    '<text x="320" y="381" text-anchor="middle" font-family="\'Oswald\',Arial,sans-serif" font-weight="700" font-size="19" fill="#FFF" textLength="460" lengthAdjust="spacing">DERECHOS · SON TUYOS · DEFIÉNDELOS</text>';
+    '<rect x="70" y="' + (alto - 52) + '" width="500" height="34" rx="8" fill="#000"/>' +
+    '<text x="320" y="' + (alto - 27) + '" text-anchor="middle" font-family="\'Oswald\',Arial,sans-serif" font-weight="700" font-size="19" fill="#FFF" textLength="460" lengthAdjust="spacing">DERECHOS · SON TUYOS · DEFIÉNDELOS</text>';
+  const tamLogo = compacto ? 262 : 270, yLogo = 190;
+  const arte = propio
+    ? '<image href="data:image/png;base64,' + propio + '" x="' + (320 - tamLogo / 2) + '" y="' + yLogo + '" width="' + tamLogo + '" height="' + tamLogo + '" preserveAspectRatio="xMidYMid meet"/>'
+    : '<g transform="translate(' + (320 - 125) + ' ' + (yLogo + 10) + ') scale(1.25)">' + EMBLEMAS[i] + '</g>';
   return '<svg viewBox="0 0 640 ' + alto + '" role="img" aria-label="Logo: ' + esc(pref + " " + lineas.join(" ")) + '">' +
     '<rect x="4" y="4" width="632" height="' + (alto - 8) + '" rx="28" fill="#FFF" stroke="#000" stroke-width="8"/>' +
     '<rect x="18" y="18" width="604" height="' + (alto - 36) + '" rx="18" fill="none" stroke="#000" stroke-width="2.5"/>' +
     estrella4(46, 50, 15, 'class="chispa"') + estrella4(594, 50, 15, 'class="chispa" style="animation-delay:1.2s"') +
     '<text x="320" y="58" text-anchor="middle" font-family="\'Oswald\',Arial,sans-serif" font-weight="700" font-size="25" fill="#000" textLength="' + Math.min(500, pref.length * 17) + '" lengthAdjust="spacing">' + esc(pref) + '</text>' +
-    lin + rombo(320, 52, 0) +
-    (propio ? '<image href="data:image/png;base64,' + propio + '" x="194" y="66" width="252" height="252" preserveAspectRatio="xMidYMid meet"/>'
-          : '<g transform="translate(220 70)">' + EMBLEMAS[i] + '</g>') +
-    estrella4(112, 150, 14, 'class="chispa" style="animation-delay:.6s"') + estrella4(528, 150, 14, 'class="chispa" style="animation-delay:1.8s"') +
-    rombo(86, 190, 7) + rombo(554, 190, 7) +
-    /* cinta (parte de atrás, luego el cuerpo y las puntas dobladas) */
-    '<g transform="translate(0 ' + extra + ')">' +
+    lin +
+    /* cinta con el nombre, encima del logo */
+    '<g transform="translate(0 ' + dy + ')">' +
     '<polygon points="26,270 100,252 100,332 26,350 52,310" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
     '<polygon points="614,270 540,252 540,332 614,350 588,310" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
     '<path d="M96 250 Q208 232 320 250 T544 250 L544 330 Q432 348 320 330 T96 330 Z" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
-    '<polygon points="100,332 100,300 68,320" fill="#000"/><polygon points="540,332 540,300 572,320" fill="#000"/>' +
-    nombre + barra + '</g></svg>';
+    '<polygon points="100,332 100,300 68,320" fill="#000"/><polygon points="540,332 540,300 572,320" fill="#000"/></g>' +
+    nombre + arte +
+    estrella4(70, 330, 13, 'class="chispa" style="animation-delay:.6s"') + estrella4(570, 330, 13, 'class="chispa" style="animation-delay:1.8s"') +
+    rombo(52, 400, 7) + rombo(588, 400, 7) +
+    barra + '</svg>';
 }
 
 function imagenPropia(i, datos) {
