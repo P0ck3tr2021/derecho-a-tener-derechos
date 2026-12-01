@@ -1712,9 +1712,10 @@ function rombo(x, y, r) { return '<path d="M ' + x + ' ' + (y - r) + ' L ' + (x 
 function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
 
 /* ---------- El logo completo: marco, emblema, cinta con el nombre en lettering ---------- */
-function logoSVG(i, compacto) {
+function logoSVG(i, compacto, propio) {
   const pref = LOGOS[i][0], lineas = LOGOS[i][1], dos = lineas.length > 1;
-  const alto = compacto ? 352 : 404;
+  const extra = propio ? 84 : 0;
+  const alto = (compacto ? 352 : 404) + extra;
   const mitad = Math.min(250, pref.length * 8.6 + 18);
   const lin = (320 - mitad - 96) > 20
     ? '<line x1="96" y1="50" x2="' + (320 - mitad) + '" y2="50" stroke="#000" stroke-width="3"/><line x1="' + (320 + mitad) + '" y1="50" x2="544" y2="50" stroke="#000" stroke-width="3"/>' : "";
@@ -1735,15 +1736,17 @@ function logoSVG(i, compacto) {
     estrella4(46, 50, 15, 'class="chispa"') + estrella4(594, 50, 15, 'class="chispa" style="animation-delay:1.2s"') +
     '<text x="320" y="58" text-anchor="middle" font-family="\'Oswald\',Arial,sans-serif" font-weight="700" font-size="25" fill="#000" textLength="' + Math.min(500, pref.length * 17) + '" lengthAdjust="spacing">' + esc(pref) + '</text>' +
     lin + rombo(320, 52, 0) +
-    '<g transform="translate(220 70)">' + EMBLEMAS[i] + '</g>' +
+    (propio ? '<image href="data:image/png;base64,' + propio + '" x="194" y="66" width="252" height="252" preserveAspectRatio="xMidYMid meet"/>'
+          : '<g transform="translate(220 70)">' + EMBLEMAS[i] + '</g>') +
     estrella4(112, 150, 14, 'class="chispa" style="animation-delay:.6s"') + estrella4(528, 150, 14, 'class="chispa" style="animation-delay:1.8s"') +
     rombo(86, 190, 7) + rombo(554, 190, 7) +
     /* cinta (parte de atrás, luego el cuerpo y las puntas dobladas) */
+    '<g transform="translate(0 ' + extra + ')">' +
     '<polygon points="26,270 100,252 100,332 26,350 52,310" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
     '<polygon points="614,270 540,252 540,332 614,350 588,310" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
     '<path d="M96 250 Q208 232 320 250 T544 250 L544 330 Q432 348 320 330 T96 330 Z" fill="#FFF" stroke="#000" stroke-width="7" stroke-linejoin="round"/>' +
     '<polygon points="100,332 100,300 68,320" fill="#000"/><polygon points="540,332 540,300 572,320" fill="#000"/>' +
-    nombre + barra + '</svg>';
+    nombre + barra + '</g></svg>';
 }
 
 function imagenPropia(i, datos) {
@@ -1765,7 +1768,7 @@ function dibujarCuadricula(a) {
     html += '<div class="tarjeta' + (hecho ? " hecho" : "") + '" data-i="' + i + '" role="button" tabindex="0" style="animation-delay:' + (i * 0.07).toFixed(2) + 's" aria-label="' +
       esc((a.nombres && a.nombres[i]) || LOGOS[i][1].join(" ")) + (hecho ? " (completado)" : "") + '">' +
       '<div class="num">' + (i + 1) + '</div>' + (hecho ? '<div class="listo">✓ LISTO</div>' : "") +
-      (propio ? imagenPropia(i, propio) : logoSVG(i, true)) +
+      logoSVG(i, true, propio) +
       '<div class="jugar' + (hecho ? " repasar" : "") + '">' + (hecho ? "Repasar" : "Jugar") + ' →</div></div>';
   }
   raiz.innerHTML = html + '</div>';
@@ -1778,7 +1781,7 @@ function dibujarCuadricula(a) {
 
 function dibujarUno(a) {
   const i = a.i || 0, propio = a.propios && a.propios[i];
-  raiz.innerHTML = '<div id="uno">' + (propio ? '<div class="marco">' + imagenPropia(i, propio) + '</div>' : logoSVG(i, false)) + '</div>';
+  raiz.innerHTML = '<div id="uno">' + logoSVG(i, false, propio) + '</div>';
 }
 
 window.addEventListener("message", function (e) {
