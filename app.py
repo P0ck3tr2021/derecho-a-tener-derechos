@@ -497,10 +497,10 @@ div[data-testid="stButton"] button:disabled { opacity: .35; box-shadow: none; }
 .stApp h2 span, .stApp h2 a { color: #000 !important; }
 
 /* Botón EMPEZAR centrado sobre la imagen de la tienda */
-.st-key-portada { position: relative; }
-.st-key-portada .st-key-btn_empezar { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: min(460px, 78%); z-index: 20; }
-.st-key-portada .st-key-btn_empezar button { min-height: 5.4rem; animation: latir 1.8s ease-in-out infinite; }
-.st-key-portada .st-key-btn_empezar button p { font-size: 2.4rem !important; }
+.st-key-portada { position: relative; margin-bottom: 6.4rem; }
+.st-key-portada .st-key-btn_empezar { position: absolute; left: 50%; top: calc(100% + 14px); transform: translateX(-50%); width: min(460px, 84%); z-index: 20; }
+.st-key-portada .st-key-btn_empezar button { min-height: 4.8rem; animation: latir 1.8s ease-in-out infinite; }
+.st-key-portada .st-key-btn_empezar button p { font-size: 2.1rem !important; }
 @keyframes latir { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
 
 /* Portada */
@@ -771,22 +771,18 @@ def pantalla_home():
 def pantalla_selector():
     barra_superior()
     st.markdown("## ¿Cuánto conoces tus derechos?")
-    st.write("Toca un logo o su botón **JUGAR** para entrar a la escena. Completa los 7 para terminar el juego.")
-    eleccion = derechos_componente(
-        modo="cuadricula", i=0, propios=logos_propios(), completados=sorted(st.session_state.completados),
-        nombres=[d["nombre"] for d in DERECHOS], sonido=st.session_state.sonido_pref,
-        key="selector_derechos", default=None,
-    )
-    if eleccion and st.session_state.get("ultimo_selector") != eleccion["t"]:
-        st.session_state.ultimo_selector = eleccion["t"]
-        st.session_state.actual = int(eleccion["i"])
-        ir_a("escena")
-    st.markdown("**O elige aquí:**")
-    cols = st.columns(4)
+    st.write("Toca **JUGAR** debajo del derecho que quieras. Completa los 7 para terminar el juego.")
+    columnas = st.columns(3, gap="medium")
+    todos = logos_propios()
     for k, d in enumerate(DERECHOS):
-        with cols[k % 4]:
-            etiqueta = f"{k + 1} ✓" if k in st.session_state.completados else f"{k + 1}"
-            if st.button(etiqueta, key=f"nat_{k}"):
+        with columnas[k % 3]:
+            hecho = k in st.session_state.completados
+            derechos_componente(
+                modo="carta", i=k, completados=[k] if hecho else [],
+                propios=[todos[j] if j == k else None for j in range(TOTAL)],
+                nombres=[], sonido=False, key=f"carta_{k}", default=None,
+            )
+            if st.button("REPASAR ✓" if hecho else "JUGAR →", type="secondary" if hecho else "primary", key=f"sel_{k}"):
                 st.session_state.actual = k
                 ir_a("escena")
     pie_de_pagina()
@@ -827,9 +823,9 @@ def pantalla_escena():
     d = DERECHOS[i]
     barra_superior()
     derechos_componente(
-        modo="titulo", i=i, propios=logos_propios(), completados=[], nombres=[], sonido=False, key=f"titulo_{i}", default=None,
+        modo="logo", i=i, ancho=170, propios=logos_propios(), completados=[], nombres=[], sonido=False, key=f"titulo_{i}", default=None,
     )
-    st.caption(f"Derecho {i + 1} de {TOTAL}")
+    st.markdown(f"## {i + 1}. {d['nombre']}")
     bloque(f'<div class="situacion">{d["escena"]}</div>')
 
     reveladas = st.session_state.pistas.setdefault(i, [])
@@ -1788,7 +1784,7 @@ HTML_DERECHOS = r"""<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
 <style>
   html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; font-family: 'Oswald', Arial, sans-serif; }
-  #raiz { padding: 14px 14px 26px 14px; }
+  #raiz { padding: 18px 14px 14px 18px; }
 
   /* Cuadrícula de tarjetas */
   #grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px 22px; }
@@ -1801,7 +1797,7 @@ HTML_DERECHOS = r"""<!DOCTYPE html>
     transition: transform .15s ease, box-shadow .15s ease; animation: entra .55s cubic-bezier(.2, .9, .3, 1.2) both;
   }
   .tarjeta:hover, .tarjeta:focus-visible { transform: translate(-3px, -4px) rotate(-.6deg); box-shadow: 0 0 0 3px #FFF, 12px 13px 0 3px rgba(255, 255, 255, .55); }
-  .tarjeta.hecho { background: #EDEDED; }
+  .tarjeta.hecho { background: #FFF; }
   .num { position: absolute; left: -14px; top: -14px; width: 42px; height: 42px; border-radius: 50%; background: #000; color: #FFF; border: 4px solid #FFF;
          display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; z-index: 2; }
   .listo { position: absolute; right: -10px; top: -14px; background: #000; color: #FFF; border: 4px solid #FFF; border-radius: 999px; padding: 4px 14px;
@@ -1926,6 +1922,10 @@ function rombo(x, y, r) { return '<path d="M ' + x + ' ' + (y - r) + ' L ' + (x 
 function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
 
 /* ---------- El logo completo: marco, emblema, cinta con el nombre en lettering ---------- */
+function logoSolo(i, propio, ancho) {
+  return '<div style="max-width:' + (ancho || 360) + 'px;margin:0 auto"><img class="propio" alt="Logo: ' + esc(LOGOS[i][1].join(" ")) + '" src="data:image/png;base64,' + propio + '" style="display:block;width:100%;height:auto"></div>';
+}
+
 function logoSVG(i, compacto, propio) {
   const pref = LOGOS[i][0], lineas = LOGOS[i][1], dos = lineas.length > 1;
   const alto = compacto ? 478 : 524;
@@ -2020,9 +2020,15 @@ function dibujarTitulo(a) {
   raiz.innerHTML = '<div id="uno" style="max-width:560px;margin:0">' + tituloSVG(a.i || 0, a.propios && a.propios[a.i || 0]) + '</div>';
 }
 
+function dibujarCarta(a) {
+  const i = a.i || 0, hecho = (a.completados || []).indexOf(i) >= 0, propio = a.propios && a.propios[i];
+  raiz.innerHTML = '<div class="tarjeta' + (hecho ? " hecho" : "") + '" style="cursor:default;animation:none">' +
+    '<div class="num">' + (i + 1) + '</div>' + (hecho ? '<div class="listo">\u2713 LISTO</div>' : "") + (propio ? logoSolo(i, propio, 300) : logoSVG(i, true, propio)) + '</div>';
+}
+
 function dibujarUno(a) {
   const i = a.i || 0, propio = a.propios && a.propios[i];
-  raiz.innerHTML = '<div id="uno">' + logoSVG(i, false, propio) + '</div>';
+  raiz.innerHTML = '<div id="uno">' + (propio ? logoSolo(i, propio, a.ancho || 380) : logoSVG(i, false, propio)) + '</div>';
 }
 
 window.addEventListener("message", function (e) {
@@ -2032,7 +2038,7 @@ window.addEventListener("message", function (e) {
   const f = JSON.stringify([args.modo, args.i, args.completados, args.nombres, (args.propios || []).map(function (p) { return p ? p.length : 0; }), args.modo]);
   if (f !== firma) {
     firma = f;
-    if (args.modo === "logo") dibujarUno(args); else if (args.modo === "titulo") dibujarTitulo(args); else dibujarCuadricula(args);
+    if (args.modo === "logo") dibujarUno(args); else if (args.modo === "titulo") dibujarTitulo(args); else if (args.modo === "carta") dibujarCarta(args); else dibujarCuadricula(args);
   }
   ajustar();
 });
@@ -2077,4 +2083,12 @@ PANTALLAS = {
     "conoce": pantalla_conoce,
     "final": pantalla_final,
 }
-PANTALLAS[st.session_state.pantalla]()
+try:
+    PANTALLAS[st.session_state.pantalla]()
+except Exception as _error:  # si algo falla, se muestra aquí en grande para poder copiarlo
+    import traceback
+    st.error("Ups, algo falló en esta pantalla. Mándame una captura de este cuadro.")
+    st.code(traceback.format_exc(), language="text")
+    if st.button("Volver al inicio", key="btn_error_inicio"):
+        st.session_state.pantalla = "home"
+        st.rerun()
