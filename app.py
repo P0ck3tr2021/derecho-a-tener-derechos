@@ -496,6 +496,10 @@ div[data-testid="stButton"] button:disabled { opacity: .35; box-shadow: none; }
 }
 .stApp h2 span, .stApp h2 a { color: #000 !important; }
 
+/* Logos simples */
+[data-testid="stImage"] { display: flex; justify-content: center; }
+[data-testid="stImage"] img { border: 5px solid #FFF; border-radius: 18px; box-shadow: 6px 7px 0 #FFFFFF44; }
+
 /* Botón EMPEZAR centrado sobre la imagen de la tienda */
 .st-key-portada { position: relative; margin-bottom: 6.4rem; }
 .st-key-portada .st-key-btn_empezar { position: absolute; left: 50%; top: calc(100% + 14px); transform: translateX(-50%); width: min(460px, 84%); z-index: 20; }
@@ -681,17 +685,21 @@ def logo_base64(i):
     return base64.b64encode(memoria.getvalue()).decode("ascii")
 
 
+def logo_simple(i, ancho=230):
+    """Muestra el logo del documento tal cual, con imagen normal de Streamlit (sin componentes)."""
+    datos = logo_base64(i)
+    if datos:
+        st.image(base64.b64decode(datos), width=ancho)
+
+
 def logos_propios():
     """Lista con tu logo_N.png (en base64) para cada derecho; None donde no hayas subido uno."""
     return [logo_base64(i) for i in range(TOTAL)]
 
 
 def mostrar_logo(i):
-    """Logo grande de la pantalla 'Conoce el derecho': tu imagen o el logo de tatuaje tradicional."""
-    derechos_componente(
-        modo="logo", i=i, propios=logos_propios(), completados=[], nombres=[d["nombre"] for d in DERECHOS],
-        sonido=False, key=f"logo_{i}", default=None,
-    )
+    """Logo grande de la pantalla 'Conoce el derecho'."""
+    logo_simple(i, 320)
 
 
 def barra_progreso():
@@ -773,15 +781,10 @@ def pantalla_selector():
     st.markdown("## ¿Cuánto conoces tus derechos?")
     st.write("Toca **JUGAR** debajo del derecho que quieras. Completa los 7 para terminar el juego.")
     columnas = st.columns(3, gap="medium")
-    todos = logos_propios()
-    for k, d in enumerate(DERECHOS):
+    for k in range(TOTAL):
         with columnas[k % 3]:
             hecho = k in st.session_state.completados
-            derechos_componente(
-                modo="carta", i=k, completados=[k] if hecho else [],
-                propios=[todos[j] if j == k else None for j in range(TOTAL)],
-                nombres=[], sonido=False, key=f"carta_{k}", default=None,
-            )
+            logo_simple(k, 230)
             if st.button("REPASAR ✓" if hecho else "JUGAR →", type="secondary" if hecho else "primary", key=f"sel_{k}"):
                 st.session_state.actual = k
                 ir_a("escena")
@@ -822,9 +825,7 @@ def pantalla_escena():
     i = st.session_state.actual
     d = DERECHOS[i]
     barra_superior()
-    derechos_componente(
-        modo="logo", i=i, ancho=170, propios=logos_propios(), completados=[], nombres=[], sonido=False, key=f"titulo_{i}", default=None,
-    )
+    logo_simple(i, 150)
     st.markdown(f"## {i + 1}. {d['nombre']}")
     bloque(f'<div class="situacion">{d["escena"]}</div>')
 
@@ -2044,7 +2045,7 @@ window.addEventListener("message", function (e) {
 });
 
 enviar("streamlit:componentReady", { apiVersion: 1 });
-try { dibujarCuadricula({ completados: [] }); ajustar(); } catch (e) {}
+
 </script>
 </body>
 </html>
